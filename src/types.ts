@@ -65,7 +65,10 @@ export type SigningResult =
 export type SigningError = {
   message: string;
   type?: string;
-  /** Optional extra error payload for richer failures. */
+  /**
+   * Extra details for richer failures. For transactions: `txHash` (and `blockHash` when known) of the
+   * transaction that failed, and for batches `completed`, the outcomes of the ones that went through.
+   */
   payload?: unknown;
 };
 

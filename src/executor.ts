@@ -25,6 +25,9 @@ const LOG_PREFIX = '[privy-near-connect-executor]';
 const READY_TIMEOUT_MS = 30_000;
 
 const ACCOUNT_ID_STORAGE_KEY = 'privy-near-connect:account-id';
+
+// `type` gives dApps a stable value to branch on; `name`/`message` stay as before.
+const typedError = (message: string, type: string) => Object.assign(new Error(message), { type });
 type WalletManifestwithMetadata = WalletManifest & {
   metadata: {
     signPageURL: string;
@@ -60,7 +63,12 @@ function requestWallet<T>(
     const readyTimeoutId = setTimeout(() => {
       cleanup();
       popup.close();
-      reject(new Error(`Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`));
+      reject(
+        typedError(
+          `Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`,
+          'ReadyTimeoutError',
+        ),
+      );
     }, READY_TIMEOUT_MS);
 
     const handler = (event: MessageEvent) => {
@@ -92,7 +100,7 @@ function requestWallet<T>(
     const closedPoll = setInterval(() => {
       if (popup.closed) {
         cleanup();
-        reject(new Error('Privy Sign window closed'));
+        reject(typedError('Privy Sign window closed', 'WindowClosedError'));
       }
     }, 300);
 
@@ -108,7 +116,7 @@ function requestWallet<T>(
       if (!windowId) {
         cleanup();
         window.dispatchEvent(new Event('popup-blocked'));
-        reject(new Error('Popup blocked by the browser'));
+        reject(typedError('Popup blocked by the browser', 'PopupBlockedError'));
       }
     });
   });

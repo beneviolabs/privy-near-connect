@@ -11,6 +11,7 @@ import type {
 } from '@hot-labs/near-connect/build/types/index.js';
 import {
   NoNearWalletError,
+  NotSignedInError,
   UnsupportedSigningPayloadError,
   WindowOpenerClosedError,
 } from '@/signing/errors';
@@ -356,5 +357,77 @@ describe('buildSignFn()', () => {
       TEST_TARGET,
     );
     expect(window.close).toHaveBeenCalled();
+  });
+
+  it('reports NotSignedInError when user.get() rejects for a signed-out visitor', async () => {
+    const opener = mockOpener();
+    const privy = {
+      ...mockPrivy(),
+      user: {
+        get: vi.fn().mockRejectedValue(
+          Object.assign(new Error('No tokens found in storage'), {
+            name: 'PrivyApiError',
+            code: 'missing_or_invalid_token',
+          }),
+        ),
+      },
+    } as unknown as Privy;
+
+    await expect(buildSignFn(TEST_TARGET, privy, TEST_PAYLOAD)()).rejects.toBeInstanceOf(
+      NotSignedInError,
+    );
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({ type: 'NotSignedInError', message: 'User is not signed in to Privy' }),
+      TEST_TARGET,
+    );
+  });
+
+  it('reports NotSignedInError when the session expires before signing with a preset wallet', async () => {
+    mockAccountInstance.ncSignMessage.mockRejectedValue(
+      Object.assign(new Error('User must be logged in to sign a message with the user signer'), {
+        code: 'user_signer_sign_error',
+      }),
+    );
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toBeInstanceOf(NotSignedInError);
+  });
+
+  it('passes other Privy errors through unchanged', async () => {
+    const opener = mockOpener();
+    const rateLimited = Object.assign(new Error('Too many requests'), {
+      name: 'PrivyApiError',
+      code: 'too_many_requests',
+    });
+    mockAccountInstance.ncSignMessage.mockRejectedValue(rateLimited);
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toBe(rateLimited);
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({ type: 'PrivyApiError', message: 'Too many requests' }),
+      TEST_TARGET,
+    );
+  });
+
+  it('forwards the transaction hash of a failed transaction in the error payload', async () => {
+    const opener = mockOpener();
+    mockAccountInstance.signAndSendTransaction.mockRejectedValue(
+      Object.assign(new Error('Not enough balance'), {
+        name: 'NotEnoughBalanceError',
+        txHash: 'tx-hash',
+        blockHash: 'block-hash',
+      }),
+    );
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_TX_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toThrow('Not enough balance');
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({
+        type: 'NotEnoughBalanceError',
+        message: 'Not enough balance',
+        payload: { txHash: 'tx-hash', blockHash: 'block-hash' },
+      }),
+      TEST_TARGET,
+    );
   });
 });

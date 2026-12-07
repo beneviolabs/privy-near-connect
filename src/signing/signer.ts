@@ -2,7 +2,10 @@ import type Privy from '@privy-io/js-sdk-core';
 import type { LinkedAccountEmbeddedWallet } from '@privy-io/api-types';
 
 import {
+  isPrivySignedOutError,
   NoNearWalletError,
+  NotSignedInError,
+  toSigningError,
   UnsupportedSigningPayloadError,
   WindowOpenerClosedError,
 } from '@/signing/errors';
@@ -69,6 +72,7 @@ async function getUserNearWallet(privy: Privy, logger: Logger): Promise<PrivyNea
  * @throws {@link WindowOpenerClosedError} If `window.opener` is no longer available when the returned signer runs.
  * @throws {@link UnsupportedSigningPayloadError} If the payload is not a supported signer request.
  * @throws {@link NoNearWalletError} If no linked NEAR wallet is available and no `wallet` was provided.
+ * @throws {@link NotSignedInError} If the visitor has no Privy session, or it expired before signing.
  * @throws {@link PrivyApiError} This comes from the Privy lib and is thrown if an error occurs during API calls.
  */
 export function buildSignFn(
@@ -130,7 +134,7 @@ export function buildSignFn(
       logger.debug('→ RESULT posted', resultMsg);
       window.opener.postMessage(resultMsg, target);
     } catch (error) {
-      const signingError = error as Error & { type?: string };
+      const signingError = isPrivySignedOutError(error) ? new NotSignedInError() : error;
       postSigningError(target, signingError, logger);
       throw signingError;
     } finally {
@@ -139,13 +143,10 @@ export function buildSignFn(
   };
 }
 
-function postSigningError(target: string, error: Error & { type?: string }, logger: Logger) {
+function postSigningError(target: string, error: unknown, logger: Logger) {
   if (!window.opener) return;
 
-  const errorMsg = channelMsg.error({
-    type: error.type ?? error.name,
-    message: error.message,
-  });
+  const errorMsg = channelMsg.error(toSigningError(error));
 
   logger.debug('→ ERROR posted', errorMsg);
   window.opener.postMessage(errorMsg, target);

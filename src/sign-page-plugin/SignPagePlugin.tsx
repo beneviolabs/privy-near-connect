@@ -7,6 +7,7 @@ import { initSigningPage } from '@/sign-page';
 import type { SignPageOptions, SignPageSession } from '@/types';
 import { ApprovalScreen } from '@/sign-page-plugin/ApprovalScreen';
 import { isPrivyNearWallet, type PrivyNearWallet } from '@/signing/signer';
+import { isPrivySignedOutError, NotSignedInError } from '@/signing/errors';
 
 /** Visual configuration for the sign-page theme and outer shell. */
 export type SignPageTheme = Omit<
@@ -65,6 +66,7 @@ export function SignPagePlugin(props: SignPageProps) {
   const panelBackground = theme?.panelBackground ?? 'solid';
   const [status, setStatus] = useState<Status>({ kind: 'waiting' });
   const [currentAccountId, setCurrentAccountId] = useState<string>();
+  const [signedOut, setSignedOut] = useState(false);
 
   // Initialize once on mount and abort on unmount. `privy`/`options` are captured from the
   // first render; consumers pass `options` as a fresh object literal each render, so listing
@@ -77,7 +79,9 @@ export function SignPagePlugin(props: SignPageProps) {
       .then((accountId) => {
         if (!signal.aborted) setCurrentAccountId(accountId);
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => {
+        if (!signal.aborted && isPrivySignedOutError(e)) setSignedOut(true);
+      });
 
     initSigningPage(privy, { ...options, signal })
       .then((session) => {
@@ -122,7 +126,14 @@ export function SignPagePlugin(props: SignPageProps) {
     >
       <div className="pnc-page">
         <div className="pnc-card">
-          {renderBody(status, currentAccountId, handleApprove, handleCancel)}
+          {renderBody(
+            signedOut && status.kind === 'ready'
+              ? { kind: 'error', message: new NotSignedInError().message }
+              : status,
+            currentAccountId,
+            handleApprove,
+            handleCancel,
+          )}
         </div>
       </div>
     </Theme>

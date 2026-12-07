@@ -216,7 +216,11 @@ describe('requestWallet', () => {
     const promise = wallet.signMessage(PARAMS);
     popup.close();
     vi.advanceTimersByTime(300);
-    await expect(promise).rejects.toThrow('Privy Sign window closed');
+    await expect(promise).rejects.toMatchObject({
+      message: 'Privy Sign window closed',
+      type: 'WindowClosedError',
+      name: 'Error',
+    });
   });
 
   it('rejects and dispatches popup-blocked when windowIdPromise resolves to null', async () => {
@@ -224,7 +228,11 @@ describe('requestWallet', () => {
     const blocked: Event[] = [];
     window.addEventListener('popup-blocked', (e) => blocked.push(e), { once: true });
 
-    await expect(wallet.signMessage(PARAMS)).rejects.toThrow('Popup blocked by the browser');
+    await expect(wallet.signMessage(PARAMS)).rejects.toMatchObject({
+      message: 'Popup blocked by the browser',
+      type: 'PopupBlockedError',
+      name: 'Error',
+    });
     expect(blocked).toHaveLength(1);
   });
 
@@ -233,6 +241,7 @@ describe('requestWallet', () => {
     const promise = wallet.signMessage(PARAMS);
 
     vi.advanceTimersByTime(30_000);
+    await expect(promise).rejects.toMatchObject({ type: 'ReadyTimeoutError', name: 'Error' });
     await expect(promise).rejects.toThrow('Timed out waiting for READY message');
     expect(popup.closed).toBe(true);
   });

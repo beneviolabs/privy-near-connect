@@ -231,6 +231,25 @@ browser. This allows the sign page to auth during calls to Privy APIs for signin
   ```
 
 
+## Handling errors
+
+When signing fails, the promise rejects with an `Error` whose `type` is a stable string you can branch on (use `type`, not `name` or `message`):
+
+| `type` | Meaning | Suggested handling |
+|---|---|---|
+| `NotSignedInError` | The visitor has no Privy session on the sign page, or it expired. | Send the user through your Privy login, then retry. |
+| `NoNearWalletError` | The user is signed in but has no NEAR wallet linked. | Create or link a NEAR wallet. |
+| `PopupBlockedError` | The browser blocked the sign popup. | Ask the user to allow popups, then retry from a click. |
+| `WindowClosedError` | The user closed or cancelled the sign popup. | Treat as a rejection. |
+| `ReadyTimeoutError` | The sign page never loaded (network error, crash). | Check the sign page URL and console. |
+| `TransactionTimeoutError` | The RPC stopped waiting. **The transaction may still succeed.** | Don't blindly retry: look up `error.payload.txHash` first. |
+
+Other values come from Privy (`PrivyApiError`, or the error code such as `mfa_canceled` when Privy gives no name) or near-api-js (its error class name, such as `NotEnoughBalanceError`).
+
+When a transaction fails, `error.payload.txHash` names it (with `blockHash` when it executed). `signAndSendTransactions` sends transactions one at a time, in order, and stops at the first failure; `error.payload.completed` then lists the outcomes of the ones that already went through.
+
+Note: on the sign page itself, `privy.user.get()` *rejects* (it does not return `{ user: null }`) when nobody is signed in, with `error.code === 'missing_or_invalid_token'`. Treat that code as "show your login form"; let any other error surface.
+
 ## Architecture
 
 ### Message flow
