@@ -18,13 +18,15 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
   npm install @peerfolio/privy-near-connect
   ```
 
-2. Setup Privy per [their docs](https://docs.privy.io/recipes/core-js#prerequisites) to obtain your Privy App ID and Client ID.
+2. Setup Privy per [their docs](https://docs.privy.io/recipes/core-js#prerequisites) to obtain your Privy App ID, and optionally a Client ID.
 
-   2.1 To obtain the App ID.  `New Application` -> `Configuration-App Settings` -> App ID lives on the `Basics` tab.
+   2.1 Create an app in the [Privy Dashboard](https://dashboard.privy.io) and copy its App ID from the app settings.
 
-   2.2 On the same UI, obtain the Client ID from `Clients` tab -> `Create Client`
+   2.2 (Optional) Create an [app client](https://docs.privy.io/basics/get-started/dashboard/app-clients) and copy its Client ID. You can skip this for a single web app: without a Client ID, your app's default settings apply. If you run several environments (e.g. prod, staging, previews), create a client for each so they can have their own settings, such as allowed origins or session length.
 
-4. Setup near-connect on your app
+   Either way, set your app's allowed origins in the dashboard so your App ID can't be used from other sites.
+
+3. Setup near-connect on your app
 
   i. Add a manifest.json to your dApp with the URL of your sign page:
 
@@ -113,7 +115,7 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
   ```jsx
   // **Option A**: Build your own custom signing page UI
   import { initSigningPage } from '@peerfolio/privy-near-connect/sign-page';
-  import Privy from '@privy-io/js-sdk-core';
+  import Privy, { LocalStorage } from '@privy-io/js-sdk-core';
   import {useEffect, useState} from 'react';
 
   // Load these from your app's environment/config. For example, in Vite you might use
@@ -121,7 +123,7 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
   // In Next.js the equivalent would typically be
   // `process.env.NEXT_PUBLIC_PRIVY_APP_ID` and `process.env.NEXT_PUBLIC_PRIVY_APP_CLIENT_ID`.
   const PRIVY_APP_ID = import.meta.env.VITE_PRIVY_APP_ID
-  const PRIVY_APP_CLIENT_ID = import.meta.env.VITE_PRIVY_APP_CLIENT_ID
+  const PRIVY_APP_CLIENT_ID = import.meta.env.VITE_PRIVY_APP_CLIENT_ID // optional, see step 2.2
 
   export default function SignPage() {
     const [ready, setReady] = useState(false);
@@ -129,7 +131,7 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
     // Recommended: Optionally check here that user is authed to Privy
     const privyClient = new Privy({
       appId: PRIVY_APP_ID,
-      clientId: PRIVY_APP_CLIENT_ID,
+      clientId: PRIVY_APP_CLIENT_ID || undefined,
       storage: new LocalStorage(),
     });
 

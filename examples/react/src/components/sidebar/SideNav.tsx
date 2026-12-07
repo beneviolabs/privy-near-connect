@@ -38,7 +38,7 @@ export function SideNav({
             placeholder="app-xxxxxxxx"
             style={{ fontSize: 13, padding: '4px 6px' }}
           />
-          <label style={{ fontSize: 13 }}>Client ID</label>
+          <label style={{ fontSize: 13 }}>Client ID (optional)</label>
           <input
             value={clientId}
             onChange={(e) => onClientIdChange(e.target.value)}
@@ -47,7 +47,7 @@ export function SideNav({
           />
           <button
             onClick={onApply}
-            disabled={!appId.trim() || !clientId.trim()}
+            disabled={!appId.trim()}
             style={{ marginTop: 4 }}
           >
             Apply
