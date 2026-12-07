@@ -5,7 +5,7 @@ import { LoginSection } from './components/login/LoginSection';
 import { SigningExamples } from './components/signing/SigningExamples';
 
 function makePrivy(appId: string, clientId: string): Privy {
-  return new Privy({ appId, clientId, storage: new LocalStorage() });
+  return new Privy({ appId, clientId: clientId || undefined, storage: new LocalStorage() });
 }
 
 type UserWithLinkedAccounts = {
@@ -46,10 +46,10 @@ export default function App() {
   const [privy, setPrivy] = useState<Privy | null>(() => {
     const id = import.meta.env.VITE_PRIVY_APP_ID as string | undefined;
     const cId = import.meta.env.VITE_PRIVY_APP_CLIENT_ID as string | undefined;
-    if (id && cId) {
+    if (id) {
       sessionStorage.setItem('privy_app_id', id);
-      sessionStorage.setItem('privy_client_id', cId);
-      return makePrivy(id, cId);
+      if (cId) sessionStorage.setItem('privy_client_id', cId);
+      return makePrivy(id, cId ?? '');
     }
     return null;
   });
@@ -90,9 +90,10 @@ export default function App() {
   }, [privy]);
 
   function handleApply() {
-    if (!appId.trim() || !clientId.trim()) return;
+    if (!appId.trim()) return;
     sessionStorage.setItem('privy_app_id', appId.trim());
-    sessionStorage.setItem('privy_client_id', clientId.trim());
+    if (clientId.trim()) sessionStorage.setItem('privy_client_id', clientId.trim());
+    else sessionStorage.removeItem('privy_client_id');
     setPrivy(makePrivy(appId.trim(), clientId.trim()));
     setUser(null);
     setLoginStep('email');
