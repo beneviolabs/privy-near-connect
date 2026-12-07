@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/signpage.tsx","./src/main.tsx","./src/components/login/loginsection.tsx","./src/components/sidebar/sidenav.tsx","./src/components/signing/signingexamples.tsx","./src/utils/routes.ts","./src/utils/signing/payloads.ts","./vite.config.ts"],"errors":true,"version":"5.9.3"}
