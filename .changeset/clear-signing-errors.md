@@ -14,5 +14,5 @@ Give dApps stable error types and the transaction details they need after a fail
 
 - A signed-out or expired Privy session reports `NotSignedInError` instead of "No tokens found in storage". `SignPagePlugin` shows a not-signed-in message with a Close button that reports it to the dApp.
 - Popup blocked, popup closed and sign-page load timeouts have types: `PopupBlockedError`, `WindowClosedError`, `ReadyTimeoutError`.
-- Privy errors without a name report their error code instead of `Error`; near-api-js errors report their class name even when the sign page is minified.
+- `type` is now one of a fixed set (see the README). Every other failure, including Privy and near-api-js errors, has `type: 'Error'`, with the details in `message`.
 - Failed transactions include `payload.txHash`, timeouts included; `payload.blockHash` only when the transaction executed.

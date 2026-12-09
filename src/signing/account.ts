@@ -76,8 +76,9 @@ export function createProvider(
  * Privy embedded wallet.
  */
 export class PrivySigner extends Signer {
-  /** Base58 hash of the last transaction this signer signed, so a failed send can still name it. */
-  lastTxHash?: string;
+  // Hash of the transaction signed during the current `reportTxHashOnFailure` call. Safe as a field
+  // because each sign request gets its own signer and sends one transaction at a time.
+  private signedTxHash?: string;
 
   constructor(private readonly privyConfig: PrivyConfig) {
     super();
@@ -85,8 +86,23 @@ export class PrivySigner extends Signer {
 
   async signTransaction(...args: Parameters<Signer['signTransaction']>) {
     const signed = await super.signTransaction(...args);
-    this.lastTxHash = base58.encode(signed.txHash);
+    this.signedTxHash = base58.encode(signed.txHash);
     return signed;
+  }
+
+  /**
+   * Runs `send`; if it fails after signing, adds the signed transaction's `txHash` to the error.
+   * A send that times out may still land, and near-api-js only names transactions that executed.
+   */
+  async reportTxHashOnFailure<T>(send: () => Promise<T>): Promise<T> {
+    this.signedTxHash = undefined;
+    try {
+      return await send();
+    } catch (error) {
+      const txHash = this.signedTxHash;
+      if (txHash && isObject(error) && !('txHash' in error)) Object.assign(error, { txHash });
+      throw error;
+    }
   }
 
   async getPublicKey(): Promise<PublicKey> {
@@ -207,24 +223,14 @@ export class AccountWithPrivySigner extends Account {
 
   async signOut(_data?: { network?: Network }): Promise<void> {}
 
-  /**
-   * On failure the thrown error carries `txHash`: a send that times out may still land, and
-   * near-api-js only attaches the hash to errors for transactions that already executed.
-   */
+  /** On failure the thrown error carries `txHash` once the transaction was signed. */
   async signAndSendTransaction(params: SignAndSendTransactionParams) {
-    this.privySigner.lastTxHash = undefined;
-    try {
-      return await super.signAndSendTransaction({
+    return this.privySigner.reportTxHashOnFailure(() =>
+      super.signAndSendTransaction({
         receiverId: params.receiverId,
         actions: params.actions.map(toNearAction),
-      });
-    } catch (error) {
-      const { lastTxHash } = this.privySigner;
-      if (lastTxHash && isObject(error) && !('txHash' in error)) {
-        Object.assign(error, { txHash: lastTxHash });
-      }
-      throw error;
-    }
+      }),
+    );
   }
 
   /**

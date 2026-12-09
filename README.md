@@ -239,8 +239,16 @@ When signing fails, the promise rejects with a plain object, `{ name, type, mess
 try {
   await wallet.signAndSendTransactions({ transactions });
 } catch (error) {
-  if (error.type === 'NotSignedInError') return showLogin();
-  console.error(error.message, error.payload);
+  switch (error.type) {
+    case 'NotSignedInError':
+      return showLogin();
+    case 'WindowClosedError':
+      return; // the user cancelled
+    case 'TransactionTimeoutError':
+      return checkLater(error.payload.txHash); // may still land: don't resend blindly
+    default:
+      showError(error.message);
+  }
 }
 ```
 
@@ -252,8 +260,9 @@ try {
 | `WindowClosedError` | The user closed or cancelled the sign popup. | Treat as a rejection. |
 | `ReadyTimeoutError` | The sign page never loaded (network error, crash). | Check the sign page URL and console. |
 | `TransactionTimeoutError` | The RPC stopped waiting. **The transaction may still succeed.** | Don't blindly retry: look up `error.payload.txHash` first. |
+| `Error` | Anything else: a failed transaction, a Privy error, a cancelled MFA prompt. | Show `error.message`. |
 
-Other values come from Privy (`PrivyApiError`, or the error code such as `mfa_canceled` when Privy gives no name) or near-api-js (its error class name, such as `NotEnoughBalanceError`).
+`type` is always one of these values. Names from Privy or near-api-js are not forwarded, because they change between versions. `message` describes the failure, and the sign page's console has the original error when `debug` is on.
 
 When a transaction fails, `error.payload.txHash` names it. `blockHash` is present only when the transaction executed, so it is missing after a timeout.
 

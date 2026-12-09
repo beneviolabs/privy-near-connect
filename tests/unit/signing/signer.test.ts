@@ -341,7 +341,7 @@ describe('buildSignFn()', () => {
     await expect(sign()).rejects.toBeInstanceOf(NoNearWalletError);
   });
 
-  it('propagates RPC signMessage failures, posts the RPC error type, and closes the window', async () => {
+  it('propagates RPC signMessage failures, posts the error, and closes the window', async () => {
     const opener = mockOpener();
     const rpcError = Object.assign(new Error('signMessage failed'), { type: 'ServerError' });
     mockAccountInstance.ncSignMessage.mockRejectedValue(rpcError);
@@ -353,7 +353,7 @@ describe('buildSignFn()', () => {
       TEST_TARGET,
     );
     expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.error({ type: 'ServerError', message: 'signMessage failed' }),
+      channelMsg.error({ type: 'Error', message: 'signMessage failed' }),
       TEST_TARGET,
     );
     expect(window.close).toHaveBeenCalled();
@@ -404,7 +404,7 @@ describe('buildSignFn()', () => {
 
     await expect(sign()).rejects.toBe(rateLimited);
     expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.error({ type: 'PrivyApiError', message: 'Too many requests' }),
+      channelMsg.error({ type: 'Error', message: 'Too many requests' }),
       TEST_TARGET,
     );
   });
@@ -423,7 +423,7 @@ describe('buildSignFn()', () => {
     await expect(sign()).rejects.toThrow('Not enough balance');
     expect(opener.postMessage).toHaveBeenCalledWith(
       channelMsg.error({
-        type: 'NotEnoughBalanceError',
+        type: 'Error',
         message: 'Not enough balance',
         payload: { txHash: 'tx-hash', blockHash: 'block-hash' },
       }),

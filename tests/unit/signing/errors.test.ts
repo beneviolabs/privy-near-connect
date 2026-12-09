@@ -52,35 +52,32 @@ describe('Privy signed-out codes', () => {
 
 describe('toSigningError() type', () => {
   it.each([
+    ['NotSignedInError', new NotSignedInError(), 'NotSignedInError'],
+    ['NoNearWalletError', new NoNearWalletError(), 'NoNearWalletError'],
     [
-      'prefers the error’s own string type',
-      Object.assign(new Error('rpc failed'), { type: 'ServerError', code: 'ignored' }),
-      'ServerError',
-    ],
-    [
-      'uses the near-api-js export name when the class name was minified',
+      'a near-api-js timeout, even with a minified class name',
       withName(new TransactionTimeoutError(), 'a'),
       'TransactionTimeoutError',
     ],
+    // Upstream names change between versions and a dApp handles them all alike, so none leak.
+    ['another near-api-js error', withName(new Error('x'), 'NotEnoughBalanceError'), 'Error'],
     [
-      'keeps a specific name such as PrivyApiError over its code',
+      'a Privy error with a name and code',
       Object.assign(withName(new Error('x'), 'PrivyApiError'), { code: 'too_many_requests' }),
-      'PrivyApiError',
-    ],
-    ['keeps one of our own error names', new NoNearWalletError(), 'NoNearWalletError'],
-    [
-      'falls back to a string code when the name is the generic Error',
-      Object.assign(new Error('x'), { code: 'mfa_canceled' }),
-      'mfa_canceled',
-    ],
-    ['falls back to Error when nothing better exists', new Error('x'), 'Error'],
-    [
-      'ignores a non-string type or code',
-      Object.assign(new Error('x'), { type: 3, code: 401 }),
       'Error',
     ],
-    ['handles a thrown string', 'boom', 'Error'],
-    ['handles a thrown null', null, 'Error'],
+    [
+      'a Privy error with only a code',
+      Object.assign(new Error('x'), { code: 'mfa_canceled' }),
+      'Error',
+    ],
+    [
+      'an error carrying its own type',
+      Object.assign(new Error('x'), { type: 'ServerError' }),
+      'Error',
+    ],
+    ['a thrown string', 'boom', 'Error'],
+    ['a thrown null', null, 'Error'],
   ])('%s', (_, thrown, type) => {
     expect(toSigningError(thrown).type).toBe(type);
   });

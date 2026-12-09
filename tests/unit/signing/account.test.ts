@@ -212,44 +212,41 @@ describe('signOut()', () => {
   });
 });
 
-describe('PrivySigner.signTransaction()', () => {
-  it('remembers the base58 hash of the transaction it signed', async () => {
-    const txHash = new Uint8Array(32).fill(7);
-    vi.spyOn(Signer.prototype, 'signTransaction').mockResolvedValueOnce({
-      txHash,
-      signedTransaction: {},
-    } as never);
-    const signer = new PrivySigner(makeConfig());
-
-    await signer.signTransaction({} as never);
-
-    expect(signer.lastTxHash).toBe(base58.encode(txHash));
-  });
-});
-
 describe('signAndSendTransaction()', () => {
   const TX = { receiverId: 'bob.near', actions: [] };
+  const hash = (n: number) => base58.encode(new Uint8Array(32).fill(n));
+
+  // Stands in for near-api-js signing a transaction whose hash is `hash(n)`.
+  async function signAs(account: AccountWithPrivySigner, n: number) {
+    vi.spyOn(Signer.prototype, 'signTransaction').mockResolvedValueOnce({
+      txHash: new Uint8Array(32).fill(n),
+      signedTransaction: {},
+    } as never);
+    await account.privySigner.signTransaction({} as never);
+  }
 
   it('attaches the signed transaction hash when sending times out', async () => {
     const account = new AccountWithPrivySigner(makeConfig(), createProvider());
     vi.spyOn(Account.prototype, 'signAndSendTransaction').mockImplementationOnce(async () => {
-      account.privySigner.lastTxHash = 'signed-hash';
+      await signAs(account, 1);
       throw new TransactionTimeoutError();
     });
 
-    await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({
-      txHash: 'signed-hash',
-    });
+    await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({ txHash: hash(1) });
   });
 
-  it('does not report a hash from an earlier transaction when signing never happened', async () => {
+  it('does not report an earlier transaction’s hash when this one failed before signing', async () => {
     const account = new AccountWithPrivySigner(makeConfig(), createProvider());
-    account.privySigner.lastTxHash = 'stale-hash';
-    vi.spyOn(Account.prototype, 'signAndSendTransaction').mockRejectedValueOnce(
-      new Error('access key lookup failed'),
-    );
+    vi.spyOn(Account.prototype, 'signAndSendTransaction')
+      .mockImplementationOnce(async () => {
+        await signAs(account, 1);
+        return {} as never;
+      })
+      .mockRejectedValueOnce(new Error('access key lookup failed'));
 
+    await account.signAndSendTransaction(TX);
     const error = await account.signAndSendTransaction(TX).catch((e: unknown) => e);
+
     expect(error).not.toHaveProperty('txHash');
   });
 
@@ -257,17 +254,27 @@ describe('signAndSendTransaction()', () => {
     const account = new AccountWithPrivySigner(makeConfig(), createProvider());
     vi.spyOn(Account.prototype, 'signAndSendTransaction')
       .mockImplementationOnce(async function (this: AccountWithPrivySigner) {
-        this.privySigner.lastTxHash = 'first-attempt';
+        await signAs(this, 1);
         // near-api-js retries through `this`, which re-enters the override.
         return this.signAndSendTransaction(TX);
       })
       .mockImplementationOnce(async function (this: AccountWithPrivySigner) {
-        this.privySigner.lastTxHash = 'second-attempt';
+        await signAs(this, 2);
         throw new TransactionTimeoutError();
       });
 
+    await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({ txHash: hash(2) });
+  });
+
+  it('keeps the hash near-api-js already attached', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(Account.prototype, 'signAndSendTransaction').mockImplementationOnce(async () => {
+      await signAs(account, 1);
+      throw Object.assign(new Error('failed'), { txHash: 'executed-hash' });
+    });
+
     await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({
-      txHash: 'second-attempt',
+      txHash: 'executed-hash',
     });
   });
 
@@ -285,18 +292,6 @@ describe('signAndSendTransaction()', () => {
     expect(send).toHaveBeenCalledWith({
       receiverId: 'bob.near',
       actions: [expect.objectContaining({ transfer: expect.anything() })],
-    });
-  });
-
-  it('keeps the hash near-api-js already attached', async () => {
-    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
-    vi.spyOn(Account.prototype, 'signAndSendTransaction').mockImplementationOnce(async () => {
-      account.privySigner.lastTxHash = 'signed-hash';
-      throw Object.assign(new Error('failed'), { txHash: 'executed-hash' });
-    });
-
-    await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({
-      txHash: 'executed-hash',
     });
   });
 });
