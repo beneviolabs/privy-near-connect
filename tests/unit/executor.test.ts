@@ -189,17 +189,6 @@ describe('requestWallet', () => {
     await expect(promise).resolves.toEqual(result);
   });
 
-  it('rejects with the message from ERROR', async () => {
-    const promise = wallet.signMessage(PARAMS);
-    sendReady();
-    send(channelMsg.error({ message: 'user rejected', type: 'SigningError' }));
-    await expect(promise).rejects.toEqual({
-      name: 'SigningError',
-      type: 'SigningError',
-      message: 'user rejected',
-    });
-  });
-
   it('rejects with the structured ERROR type attached', async () => {
     const promise = wallet.signMessage(PARAMS);
     sendReady();

@@ -87,15 +87,12 @@ describe('toSigningError() type', () => {
 });
 
 describe('toSigningError() message', () => {
-  it('uses the error message', () => {
-    expect(toSigningError(new NotSignedInError()).message).toBe('User is not signed in to Privy');
-  });
-
   it.each([
+    ['an Error', new NotSignedInError(), 'User is not signed in to Privy'],
     ['a thrown string', 'boom', 'boom'],
     ['a thrown null', null, 'null'],
     ['an empty message', new Error(''), 'Error'],
-  ])('stays readable for %s', (_, thrown, message) => {
+  ])('uses a readable message for %s', (_, thrown, message) => {
     expect(toSigningError(thrown).message).toBe(message);
   });
 });

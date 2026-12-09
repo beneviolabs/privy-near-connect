@@ -16,7 +16,7 @@ import type {
 import type { FinalExecutionOutcome } from '@near-js/types';
 
 import { channelMsg, CHANNEL_SOURCE } from '@/types';
-import type { ChannelMsg, SigningFailure, SigningPayload } from '@/types';
+import type { ChannelMsg, SigningPayload } from '@/types';
 import { createLogger } from '@/log';
 
 const LOG_PREFIX = '[privy-near-connect-executor]';
@@ -26,9 +26,10 @@ const READY_TIMEOUT_MS = 30_000;
 
 const ACCOUNT_ID_STORAGE_KEY = 'privy-near-connect:account-id';
 
-// near-connect copies a rejection from its sandbox to the dApp with postMessage. That copy drops
-// every custom field of an Error (and Safari also flattens `cause`), so failures are plain objects.
-const failure = (type: string, message: string, payload?: unknown): SigningFailure => ({
+// What wallet calls reject with. near-connect copies a rejection from its sandbox to the dApp with
+// postMessage, which drops every custom field of an Error (Safari also flattens `cause`), so this is
+// a plain object. `name` repeats `type` for code that reads `error.name`.
+const failure = (type: string, message: string, payload?: unknown) => ({
   name: type,
   type,
   message,

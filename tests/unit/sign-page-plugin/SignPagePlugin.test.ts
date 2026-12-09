@@ -86,11 +86,8 @@ describe('SignPagePlugin signed-out handling', () => {
     expect(text()).not.toContain(NOT_SIGNED_IN);
   });
 
-  it.each([
-    ['user.get() finds no session', 'missing_or_invalid_token'],
-    ['the session cannot sign', 'user_signer_sign_error'],
-  ])('shows a not-signed-in message instead of the approval screen when %s', async (_, code) => {
-    await render(rejecting({ code }));
+  it('shows a not-signed-in message instead of the approval screen when there is no session', async () => {
+    await render(rejecting({ code: 'missing_or_invalid_token' }));
 
     expect(text()).toContain(NOT_SIGNED_IN);
     expect(approveButton()).toBeUndefined();

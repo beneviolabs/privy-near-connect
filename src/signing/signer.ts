@@ -143,12 +143,7 @@ export function buildSignFn(
   };
 }
 
-/**
- * Builds a callback that reports a failure to the opener without signing, then closes the popup.
- *
- * @param target - postMessage target origin for opener communication.
- * @returns A callback that posts `ERROR` for the given error and closes the window.
- */
+/** Builds a callback that reports `error` to the opener without signing, then closes the popup. */
 export function buildRejectFn(target: string, debug = false): (error: unknown) => void {
   const logger = createLogger(LOG_PREFIX, debug);
   return (error) => {

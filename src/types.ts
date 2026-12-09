@@ -73,17 +73,6 @@ export type SigningError = {
   payload?: unknown;
 };
 
-/**
- * What a dApp's wallet call rejects with. A plain object, not an `Error`, so every field survives
- * near-connect's sandbox. Branch on `type`; `name` repeats it for code that reads `error.name`.
- */
-export type SigningFailure = {
-  name: string;
-  type: string;
-  message: string;
-  payload?: unknown;
-};
-
 /** Identifies all messages originating from this library. */
 export const CHANNEL_SOURCE = 'privy-near-connect' as const;
 

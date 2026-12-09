@@ -37,7 +37,7 @@ export class NotSignedInError extends Error {
 }
 
 // Privy error codes that mean "no usable session": `user.get()` throws the first,
-// `embeddedWallet.signWithUserSigner` the second (checked in @privy-io/js-sdk-core@0.72.0).
+// `embeddedWallet.signWithUserSigner` the second. A test fails if Privy starts reusing the second.
 const PRIVY_SIGNED_OUT_CODES = ['missing_or_invalid_token', 'user_signer_sign_error'];
 
 /**
