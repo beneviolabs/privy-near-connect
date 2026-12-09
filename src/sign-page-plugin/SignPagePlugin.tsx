@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { initSigningPage } from '@/sign-page';
 import type { SignPageOptions, SignPageSession } from '@/types';
 import { ApprovalScreen } from '@/sign-page-plugin/ApprovalScreen';
+import { ActionButton } from '@/sign-page-plugin/components';
 import { isPrivyNearWallet, type PrivyNearWallet } from '@/signing/signer';
 import { isPrivySignedOutError, NotSignedInError } from '@/signing/errors';
 
@@ -34,6 +35,7 @@ type Status =
   | { kind: 'waiting' }
   | { kind: 'ready'; session: SignPageSession }
   | { kind: 'signing'; session: SignPageSession }
+  | { kind: 'signedOut'; session: SignPageSession }
   | { kind: 'error'; message: string };
 
 /**
@@ -128,7 +130,7 @@ export function SignPagePlugin(props: SignPageProps) {
         <div className="pnc-card">
           {renderBody(
             signedOut && status.kind === 'ready'
-              ? { kind: 'error', message: new NotSignedInError().message }
+              ? { kind: 'signedOut', session: status.session }
               : status,
             currentAccountId,
             handleApprove,
@@ -167,6 +169,20 @@ function renderBody(
   }
 
   const { session } = status;
+  if (status.kind === 'signedOut') {
+    const error = new NotSignedInError();
+    return (
+      <Flex p="4" flexGrow="1" direction="column" justify="center" gap="3">
+        <Callout.Root color="red" variant="soft" size="1">
+          <Callout.Text>{error.message}</Callout.Text>
+        </Callout.Root>
+        <ActionButton tone="secondary" onClick={() => session.reject(error)}>
+          Close
+        </ActionButton>
+      </Flex>
+    );
+  }
+
   return (
     <ApprovalScreen
       payload={session.payload}

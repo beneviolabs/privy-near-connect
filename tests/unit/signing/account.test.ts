@@ -331,7 +331,7 @@ describe('signAndSendTransactions()', () => {
     ]);
   });
 
-  it('stops at the first failure and reports the outcomes that completed', async () => {
+  it('stops at the first failure and reports the outcomes that executed', async () => {
     const account = new AccountWithPrivySigner(makeConfig(), createProvider());
     const send = vi
       .spyOn(account, 'signAndSendTransaction')
@@ -340,17 +340,17 @@ describe('signAndSendTransactions()', () => {
 
     await expect(account.signAndSendTransactions({ transactions: TXS })).rejects.toMatchObject({
       message: 'b failed',
-      completed: [{ receiverId: 'a.near' }],
+      executedOutcomes: [{ receiverId: 'a.near' }],
     });
     expect(send).toHaveBeenCalledTimes(2);
   });
 
-  it('reports an empty completed list when the first transaction fails', async () => {
+  it('reports an empty executedOutcomes list when the first transaction fails', async () => {
     const account = new AccountWithPrivySigner(makeConfig(), createProvider());
     vi.spyOn(account, 'signAndSendTransaction').mockRejectedValueOnce(new Error('a failed'));
 
     await expect(account.signAndSendTransactions({ transactions: TXS })).rejects.toMatchObject({
-      completed: [],
+      executedOutcomes: [],
     });
   });
 

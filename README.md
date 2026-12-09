@@ -233,11 +233,20 @@ browser. This allows the sign page to auth during calls to Privy APIs for signin
 
 ## Handling errors
 
-When signing fails, the promise rejects with an `Error` whose `type` is a stable string you can branch on (use `type`, not `name` or `message`):
+When signing fails, the promise rejects with a plain object, `{ name, type, message, payload? }`, not an `Error` instance. near-connect passes the rejection out of its sandbox with `postMessage`, which strips every custom field from an `Error`, so a plain object is the only shape whose fields reach your app. Branch on `type`; `name` repeats it.
+
+```ts
+try {
+  await wallet.signAndSendTransactions({ transactions });
+} catch (error) {
+  if (error.type === 'NotSignedInError') return showLogin();
+  console.error(error.message, error.payload);
+}
+```
 
 | `type` | Meaning | Suggested handling |
 |---|---|---|
-| `NotSignedInError` | The visitor has no Privy session on the sign page, or it expired. | Send the user through your Privy login, then retry. |
+| `NotSignedInError` | The visitor has no Privy session on the sign page, or it expired. `SignPagePlugin` shows a Close button that reports this. | Send the user through your Privy login, then retry. |
 | `NoNearWalletError` | The user is signed in but has no NEAR wallet linked. | Create or link a NEAR wallet. |
 | `PopupBlockedError` | The browser blocked the sign popup. | Ask the user to allow popups, then retry from a click. |
 | `WindowClosedError` | The user closed or cancelled the sign popup. | Treat as a rejection. |
@@ -246,7 +255,9 @@ When signing fails, the promise rejects with an `Error` whose `type` is a stable
 
 Other values come from Privy (`PrivyApiError`, or the error code such as `mfa_canceled` when Privy gives no name) or near-api-js (its error class name, such as `NotEnoughBalanceError`).
 
-When a transaction fails, `error.payload.txHash` names it (with `blockHash` when it executed). `signAndSendTransactions` sends transactions one at a time, in order, and stops at the first failure; `error.payload.completed` then lists the outcomes of the ones that already went through.
+When a transaction fails, `error.payload.txHash` names it. `blockHash` is present only when the transaction executed, so it is missing after a timeout.
+
+`signAndSendTransactions` sends transactions one at a time, in array order, waiting for each to execute before sending the next. This matches how most NEAR wallets behave, though no NEP requires it. **A failure stops the rest of the batch.** `error.payload.executedOutcomes` lists the outcomes of the transactions that went through before the failure (empty if the first one failed). On retry, drop the transactions that already executed.
 
 Note: on the sign page itself, `privy.user.get()` *rejects* (it does not return `{ user: null }`) when nobody is signed in, with `error.code === 'missing_or_invalid_token'`. Treat that code as "show your login form"; let any other error surface.
 

@@ -229,20 +229,20 @@ export class AccountWithPrivySigner extends Account {
 
   /**
    * Sends transactions one at a time, in order: later transactions may depend on earlier ones
-   * (near-api-js sends them in parallel). On failure the thrown error carries `completed`, the
+   * (near-api-js sends them in parallel). On failure the thrown error carries `executedOutcomes`, the
    * outcomes of the transactions that already went through.
    */
   async signAndSendTransactions(params: SignAndSendTransactionsParams) {
-    const completed: Awaited<ReturnType<Account['signAndSendTransaction']>>[] = [];
+    const executedOutcomes: Awaited<ReturnType<Account['signAndSendTransaction']>>[] = [];
     for (const tx of params.transactions) {
       try {
-        completed.push(await this.signAndSendTransaction(tx));
+        executedOutcomes.push(await this.signAndSendTransaction(tx));
       } catch (error) {
-        if (isObject(error)) Object.assign(error, { completed });
+        if (isObject(error)) Object.assign(error, { executedOutcomes });
         throw error;
       }
     }
-    return completed;
+    return executedOutcomes;
   }
 
   /**

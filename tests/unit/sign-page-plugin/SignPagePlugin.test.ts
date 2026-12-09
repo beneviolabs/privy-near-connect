@@ -6,6 +6,7 @@ import type Privy from '@privy-io/js-sdk-core';
 
 import { initSigningPage } from '@/sign-page';
 import { SignPagePlugin } from '@/sign-page-plugin/SignPagePlugin';
+import { NotSignedInError } from '@/signing/errors';
 import type { PrivyNearWallet } from '@/signing/signer';
 import type { SignPageOptions, SignPageSession } from '@/types';
 
@@ -18,7 +19,7 @@ const NOT_SIGNED_IN = 'User is not signed in to Privy';
 let container: HTMLDivElement;
 let root: Root;
 
-function session(sign = vi.fn().mockResolvedValue(undefined)): SignPageSession {
+function session(sign = vi.fn().mockResolvedValue(undefined), reject = vi.fn()): SignPageSession {
   return {
     payload: {
       kind: 'signMessage',
@@ -28,6 +29,7 @@ function session(sign = vi.fn().mockResolvedValue(undefined)): SignPageSession {
     },
     targetOrigin: 'https://app.example.com',
     sign,
+    reject,
   };
 }
 
@@ -56,6 +58,8 @@ async function render(privy: Privy, options: SignPageOptions = OPTIONS) {
 }
 
 const text = () => container.textContent ?? '';
+const closeButton = () =>
+  [...container.querySelectorAll('button')].find((b) => b.textContent === 'Close');
 const approveButton = () =>
   [...container.querySelectorAll('button')].find((b) =>
     /^(Connect|Confirm)$/.test(b.textContent ?? ''),
@@ -92,6 +96,17 @@ describe('SignPagePlugin signed-out handling', () => {
     expect(approveButton()).toBeUndefined();
   });
 
+  it('Close reports NotSignedInError to the dApp instead of a plain window close', async () => {
+    const reject = vi.fn();
+    vi.mocked(initSigningPage).mockResolvedValue(session(undefined, reject));
+    await render(rejecting({ code: 'missing_or_invalid_token' }));
+
+    await act(async () => closeButton()!.click());
+
+    expect(reject).toHaveBeenCalledTimes(1);
+    expect(reject.mock.calls[0]![0]).toBeInstanceOf(NotSignedInError);
+  });
+
   it('keeps the approval screen when the account lookup fails for another reason', async () => {
     await render(rejecting({ code: 'too_many_requests' }));
 
@@ -111,7 +126,6 @@ describe('SignPagePlugin signed-out handling', () => {
 
   it('shows the not-signed-in message when signing fails because the session expired', async () => {
     const wallet = { id: 'wallet-id', address: WALLET_ADDRESS } as PrivyNearWallet;
-    const { NotSignedInError } = await import('@/signing/errors');
     vi.mocked(initSigningPage).mockResolvedValue(
       session(vi.fn().mockRejectedValue(new NotSignedInError())),
     );

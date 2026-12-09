@@ -6,7 +6,7 @@ import {
   TimeoutError,
   WildcardOriginError,
 } from '@/sign-page.errors';
-import { buildSignFn } from '@/signing/signer';
+import { buildRejectFn, buildSignFn } from '@/signing/signer';
 import { channelMsg, CHANNEL_SOURCE } from '@/types';
 import type { ChannelMsg, SignPageOptions, SignPageSession, SigningPayload } from '@/types';
 import { createLogger, LOG_PREFIX, type Logger } from '@/log';
@@ -203,5 +203,6 @@ export const initSigningPage = async (
       options.rpcOptions,
       options.debug,
     ),
+    reject: buildRejectFn(targetOrigin, options.debug),
   };
 };

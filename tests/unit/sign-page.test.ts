@@ -16,6 +16,7 @@ import { LOG_PREFIX } from '@/log';
 
 vi.mock('@/signing/signer', () => ({
   buildSignFn: vi.fn().mockReturnValue(vi.fn()),
+  buildRejectFn: vi.fn().mockReturnValue(vi.fn()),
 }));
 
 // ---------- helpers ----------
@@ -227,6 +228,7 @@ describe('initSigningPage()', () => {
       const session = await promise;
       expect(session.payload).toEqual(TEST_PAYLOAD);
       expect(session.sign).toEqual(expect.any(Function));
+      expect(session.reject).toEqual(expect.any(Function));
     });
 
     it('does not log signing payloads unless debug is explicitly enabled', async () => {

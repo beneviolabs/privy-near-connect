@@ -15,7 +15,7 @@ import {
   UnsupportedSigningPayloadError,
   WindowOpenerClosedError,
 } from '@/signing/errors';
-import { buildSignFn, type PrivyNearWallet } from '@/signing/signer';
+import { buildRejectFn, buildSignFn, type PrivyNearWallet } from '@/signing/signer';
 import { AccountWithPrivySigner } from '@/signing/account';
 import { channelMsg, type SigningPayload } from '@/types';
 
@@ -429,5 +429,33 @@ describe('buildSignFn()', () => {
       }),
       TEST_TARGET,
     );
+  });
+});
+
+describe('buildRejectFn()', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('posts the error to the opener and closes the window without signing', () => {
+    const opener = mockOpener();
+    vi.stubGlobal('close', vi.fn());
+
+    buildRejectFn(TEST_TARGET)(new NotSignedInError());
+
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({ type: 'NotSignedInError', message: 'User is not signed in to Privy' }),
+      TEST_TARGET,
+    );
+    expect(window.close).toHaveBeenCalled();
+  });
+
+  it('still closes the window when the opener is gone', () => {
+    vi.stubGlobal('opener', null);
+    vi.stubGlobal('close', vi.fn());
+
+    buildRejectFn(TEST_TARGET)(new NotSignedInError());
+
+    expect(window.close).toHaveBeenCalled();
   });
 });

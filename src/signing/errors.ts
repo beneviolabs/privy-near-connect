@@ -74,8 +74,10 @@ export function toSigningError(thrown: unknown): SigningError {
   const message = str(fields.message) ?? String(thrown);
 
   const payload = {
-    ...(str(fields.txHash) && { txHash: fields.txHash, blockHash: fields.blockHash }),
-    ...(Array.isArray(fields.completed) && { completed: fields.completed }),
+    ...(str(fields.txHash) && { txHash: fields.txHash }),
+    // Only executed transactions have a block hash, so its presence tells the dApp it executed.
+    ...(str(fields.txHash) && str(fields.blockHash) && { blockHash: fields.blockHash }),
+    ...(Array.isArray(fields.executedOutcomes) && { executedOutcomes: fields.executedOutcomes }),
   };
   return Object.keys(payload).length ? { type, message, payload } : { type, message };
 }

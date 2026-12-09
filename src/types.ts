@@ -66,9 +66,21 @@ export type SigningError = {
   message: string;
   type?: string;
   /**
-   * Extra details for richer failures. For transactions: `txHash` (and `blockHash` when known) of the
-   * transaction that failed, and for batches `completed`, the outcomes of the ones that went through.
+   * Extra details for richer failures. For transactions: `txHash` of the transaction that failed,
+   * `blockHash` only when it executed, and for batches `executedOutcomes`, the outcomes of the ones
+   * that went through.
    */
+  payload?: unknown;
+};
+
+/**
+ * What a dApp's wallet call rejects with. A plain object, not an `Error`, so every field survives
+ * near-connect's sandbox. Branch on `type`; `name` repeats it for code that reads `error.name`.
+ */
+export type SigningFailure = {
+  name: string;
+  type: string;
+  message: string;
   payload?: unknown;
 };
 
@@ -146,4 +158,6 @@ export type SignPageSession = {
   targetOrigin: string;
   /** Signs the payload using Privy and posts the result to the opener. */
   sign: () => Promise<void>;
+  /** Reports `error` to the opener without signing, then closes the popup. */
+  reject: (error: Error) => void;
 };

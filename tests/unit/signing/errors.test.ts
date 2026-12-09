@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
 
@@ -28,6 +30,23 @@ describe('isPrivySignedOutError()', () => {
     ['a string', 'missing_or_invalid_token'],
   ])('ignores %s', (_, error) => {
     expect(isPrivySignedOutError(error)).toBe(false);
+  });
+});
+
+describe('Privy signed-out codes', () => {
+  // isPrivySignedOutError treats user_signer_sign_error as "not signed in". That is only safe while
+  // Privy throws it from its "must be logged in" check alone; this fails if an upgrade reuses it.
+  it('user_signer_sign_error is thrown only when the user is not logged in', () => {
+    const sdk = readFileSync(
+      createRequire(import.meta.url).resolve('@privy-io/js-sdk-core'),
+      'utf8',
+    );
+    const throwSites = sdk.match(/error:`[^`]*`,code:`user_signer_sign_error`/g) ?? [];
+
+    expect(throwSites).toEqual([
+      'error:`User must be logged in to sign a message with the user signer`,code:`user_signer_sign_error`',
+    ]);
+    expect(sdk.split('user_signer_sign_error').length - 1).toBe(1);
   });
 });
 
@@ -91,25 +110,29 @@ describe('toSigningError() payload', () => {
     expect(toSigningError(error).payload).toEqual({ txHash: 'tx', blockHash: 'block' });
   });
 
-  it('forwards a transaction hash without a block hash (a timed-out send)', () => {
-    const error = Object.assign(new Error('x'), { txHash: 'tx' });
-    expect(toSigningError(error).payload).toEqual({ txHash: 'tx', blockHash: undefined });
+  it('omits blockHash when the transaction never executed (a timed-out send)', () => {
+    const payload = toSigningError(Object.assign(new Error('x'), { txHash: 'tx' })).payload;
+    expect(payload).toEqual({ txHash: 'tx' });
+    expect(payload).not.toHaveProperty('blockHash');
   });
 
-  it('forwards completed batch outcomes, including an empty list', () => {
-    expect(toSigningError(Object.assign(new Error('x'), { completed: [] })).payload).toEqual({
-      completed: [],
-    });
+  it('forwards executed batch outcomes, including an empty list', () => {
+    expect(toSigningError(Object.assign(new Error('x'), { executedOutcomes: [] })).payload).toEqual(
+      {
+        executedOutcomes: [],
+      },
+    );
     expect(
-      toSigningError(Object.assign(new Error('x'), { txHash: 'tx', completed: [{ id: 1 }] }))
+      toSigningError(Object.assign(new Error('x'), { txHash: 'tx', executedOutcomes: [{ id: 1 }] }))
         .payload,
-    ).toEqual({ txHash: 'tx', blockHash: undefined, completed: [{ id: 1 }] });
+    ).toEqual({ txHash: 'tx', executedOutcomes: [{ id: 1 }] });
   });
 
   it.each([
     ['a non-string txHash', { txHash: 42 }],
+    ['a blockHash without a txHash', { blockHash: 'block' }],
     ['an empty txHash', { txHash: '' }],
-    ['a non-array completed', { completed: 'nope' }],
+    ['a non-array executedOutcomes', { executedOutcomes: 'nope' }],
   ])('ignores %s', (_, fields) => {
     expect(toSigningError(Object.assign(new Error('x'), fields))).not.toHaveProperty('payload');
   });
