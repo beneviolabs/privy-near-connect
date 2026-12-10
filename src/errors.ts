@@ -22,7 +22,8 @@ export type SigningFailurePayload = {
   /**
    * Batches only (`signAndSendTransactions`), whatever the `type`: the outcomes of the transactions
    * that went through before the failure, as a successful call returns them; `[]` if the first
-   * one failed. Absent for single transactions and message signing.
+   * one failed. Absent if the batch failed before sending anything, such as a visitor signed out
+   * from the start, and for single transactions and message signing.
    */
   executedOutcomes?: FinalExecutionOutcome[];
 };

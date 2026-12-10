@@ -19,13 +19,15 @@ export type SignPageErrorType = (typeof SIGN_PAGE_ERROR_TYPES)[number];
  */
 export function parseSigningError(raw: unknown): SigningError {
   const { type, message, payload } = fields(raw);
-  const txHash = nonEmptyString(fields(payload).txHash);
-  const { blockHash, executedOutcomes } = fields(payload);
+  const details = fields(payload);
+  const txHash = nonEmptyString(details.txHash);
+  // Only executed transactions have a block hash; without a txHash it would be a lookup's block.
+  const blockHash = txHash && nonEmptyString(details.blockHash);
+  const { executedOutcomes } = details;
 
   const parsed: SigningError['payload'] = {
     ...(txHash && { txHash }),
-    // Only executed transactions have a block hash; without a txHash it would be a lookup's block.
-    ...(txHash && nonEmptyString(blockHash) && { blockHash: blockHash as string }),
+    ...(blockHash && { blockHash }),
     // Items are near-api-js outcomes from the sign page; only the array itself is checked.
     ...(Array.isArray(executedOutcomes) && { executedOutcomes }),
   };

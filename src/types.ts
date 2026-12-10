@@ -144,6 +144,9 @@ export type SignPageSession = {
   targetOrigin: string;
   /** Signs the payload using Privy and posts the result to the opener. */
   sign: () => Promise<void>;
-  /** Reports `error` to the opener without signing, then closes the popup. */
+  /**
+   * Reports `error` to the opener without signing, then closes the popup. Its `name` becomes the
+   * `type` when it is one a sign page may send, such as `NotSignedInError`; otherwise `Error`.
+   */
   reject: (error: Error) => void;
 };

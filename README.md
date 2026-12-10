@@ -252,7 +252,7 @@ try {
     case 'WindowClosedError':
       return; // the user cancelled
     case 'TransactionTimeoutError':
-      return checkLater(error.payload.txHash); // may still land: don't resend blindly
+      return checkLater(error.payload?.txHash); // may still land: don't resend blindly
     default: // keep this: new types may be added in minor releases
       showError(error.message);
   }
@@ -277,7 +277,7 @@ try {
 |---|---|
 | `txHash` | The failed transaction was signed. Present after a timeout, when it may still land. |
 | `blockHash` | The failed transaction executed. Missing after a timeout. |
-| `executedOutcomes` | Any `signAndSendTransactions` failure, including `NotSignedInError`: the outcomes of the transactions that went through first, as a successful call returns them, or `[]` if the first one failed. Missing for single transactions and message signing. |
+| `executedOutcomes` | A `signAndSendTransactions` failure once sending started, including `NotSignedInError`: the outcomes of the transactions that went through first, as a successful call returns them, or `[]` if the first one failed. Missing if the batch failed before sending anything (for example, the visitor was signed out from the start), and for single transactions and message signing. |
 
 `signAndSendTransactions` sends transactions one at a time, in array order, waiting for each to execute before sending the next. This matches how most NEAR wallets behave, though no NEP requires it. **A failure stops the rest of the batch.** On retry, drop the transactions listed in `error.payload.executedOutcomes`.
 
