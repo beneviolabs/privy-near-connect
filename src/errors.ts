@@ -6,9 +6,6 @@ import type { FinalExecutionOutcome } from '@near-js/types';
 
 import type { SignPageErrorType } from '@/signing-error';
 
-/** Types the sign page reports. */
-export type { SignPageErrorType };
-
 /**
  * Every `type` a wallet call can reject with. New types may be added in minor releases, so keep a
  * `default` branch when switching on it.

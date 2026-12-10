@@ -1,4 +1,5 @@
-import type { SignPageErrorType, SigningFailurePayload } from '@/errors';
+import type { SigningFailurePayload } from '@/errors';
+import type { SignPageErrorType } from '@/signing-error';
 import type {
   SignInAndSignMessageParams,
   SignAndSendTransactionsParams,
