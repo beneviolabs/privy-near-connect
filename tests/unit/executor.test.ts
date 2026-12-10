@@ -189,36 +189,42 @@ describe('requestWallet', () => {
     await expect(promise).resolves.toEqual(result);
   });
 
-  it('rejects with the type and transaction details the sign page sent', async () => {
+  it('rejects with the structured ERROR type attached', async () => {
+    const promise = wallet.signMessage(PARAMS);
+    sendReady();
+    send(
+      channelMsg.error({ message: 'rpc failed', type: 'ServerError', payload: { cause: 'boom' } }),
+    );
+
+    await expect(promise).rejects.toEqual({
+      message: 'rpc failed',
+      name: 'ServerError',
+      type: 'ServerError',
+      payload: { cause: 'boom' },
+    });
+  });
+
+  it('rejects with a value that keeps every field when near-connect copies it to the dApp', async () => {
     const promise = wallet.signMessage(PARAMS);
     sendReady();
     send(
       channelMsg.error({
-        message: 'timed out',
-        type: 'TransactionTimeoutError',
+        message: 'b failed',
+        type: 'NotEnoughBalanceError',
         payload: { txHash: 'tx', executedOutcomes: [{ id: 1 }] },
       }),
     );
 
     const rejection = await promise.catch((e: unknown) => e);
-    expect(rejection).toEqual({
-      name: 'TransactionTimeoutError',
-      type: 'TransactionTimeoutError',
-      message: 'timed out',
-      payload: { txHash: 'tx', executedOutcomes: [{ id: 1 }] },
-    });
     // near-connect's sandbox forwards the rejection with postMessage, which uses structuredClone.
     expect(structuredClone(rejection)).toEqual(rejection);
   });
 
-  it.each([
-    ['no type', { message: 'failed' }],
-    ['a type from an older sign page', { message: 'failed', type: 'PrivyApiError' }],
-  ])('reports Error when the sign page sends %s', async (_, error) => {
+  it('falls back to the Error type when the sign page sends none', async () => {
     const promise = wallet.signMessage(PARAMS);
     sendReady();
-    send(channelMsg.error(error));
-    await expect(promise).rejects.toEqual({ name: 'Error', type: 'Error', message: 'failed' });
+    send(channelMsg.error({ message: 'unknown' }));
+    await expect(promise).rejects.toEqual({ name: 'Error', type: 'Error', message: 'unknown' });
   });
 
   it('rejects when popup closes before a result arrives', async () => {

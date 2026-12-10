@@ -54,7 +54,6 @@ export default defineConfig([
     entry: {
       'sign-page': 'src/sign-page.ts',
       'sign-page-plugin/index': 'src/sign-page-plugin/index.ts',
-      errors: 'src/errors.ts',
     },
     splitting: true,
     clean: false, // keep the executor build emitted above

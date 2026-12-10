@@ -235,15 +235,10 @@ browser. This allows the sign page to auth during calls to Privy APIs for signin
 
 When signing fails, the promise rejects with a plain object, `{ name, type, message, payload? }`, not an `Error` instance. near-connect passes the rejection out of its sandbox with `postMessage`, which strips every custom field from an `Error`, so a plain object is the only shape whose fields reach your app. Branch on `type`; `name` repeats it.
 
-To type the rejection, install this package and import from `@peerfolio/privy-near-connect/errors`. That entry has no side effects, unlike `./executor`, which registers the wallet when loaded.
-
 ```ts
-import { isSigningFailure } from '@peerfolio/privy-near-connect/errors';
-
 try {
   await wallet.signAndSendTransactions({ transactions });
 } catch (error) {
-  if (!isSigningFailure(error)) throw error;
   switch (error.type) {
     case 'NotSignedInError':
       return showLogin();
@@ -267,7 +262,7 @@ try {
 | `TransactionTimeoutError` | The RPC stopped waiting. **The transaction may still succeed.** | Don't blindly retry: look up `error.payload.txHash` first. |
 | `Error` | Anything else: a failed transaction, a Privy error, a cancelled MFA prompt. | Show `error.message`. |
 
-`type` is always one of these values, also exported as `SIGNING_FAILURE_TYPES`; an unrecognised value, for example from an older sign page, arrives as `Error`. Names from Privy or near-api-js are not forwarded, because they change between versions. `message` describes the failure, and the sign page's console has the original error when `debug` is on.
+`type` is always one of these values. Names from Privy or near-api-js are not forwarded, because they change between versions. `message` describes the failure, and the sign page's console has the original error when `debug` is on.
 
 When a transaction fails, `error.payload.txHash` names it. `blockHash` is present only when the transaction executed, so it is missing after a timeout.
 

@@ -1,6 +1,5 @@
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
 
-import type { SigningFailureType } from '@/errors';
 import type { SigningError } from '@/types';
 
 /** Thrown when `sign` is called after the opener window is no longer available. */
@@ -66,14 +65,12 @@ export function toSigningError(thrown: unknown): SigningError {
   >;
   const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
-  const type: SigningFailureType =
-    thrown instanceof NotSignedInError
-      ? 'NotSignedInError'
-      : thrown instanceof NoNearWalletError
-        ? 'NoNearWalletError'
-        : thrown instanceof TransactionTimeoutError
-          ? 'TransactionTimeoutError'
-          : 'Error';
+  const type =
+    thrown instanceof NotSignedInError || thrown instanceof NoNearWalletError
+      ? thrown.name
+      : thrown instanceof TransactionTimeoutError
+        ? 'TransactionTimeoutError'
+        : 'Error';
   const message = str(fields.message) ?? String(thrown);
 
   const payload = {

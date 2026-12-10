@@ -18,7 +18,6 @@ import type { FinalExecutionOutcome } from '@near-js/types';
 import { channelMsg, CHANNEL_SOURCE } from '@/types';
 import type { ChannelMsg, SigningPayload } from '@/types';
 import { createLogger } from '@/log';
-import { parseSigningFailure, signingFailure } from '@/errors';
 
 const LOG_PREFIX = '[privy-near-connect-executor]';
 // How long to wait for the sign page to send READY after the popup opens.
@@ -27,6 +26,15 @@ const READY_TIMEOUT_MS = 30_000;
 
 const ACCOUNT_ID_STORAGE_KEY = 'privy-near-connect:account-id';
 
+// What wallet calls reject with. near-connect copies a rejection from its sandbox to the dApp with
+// postMessage, which drops every custom field of an Error (Safari also flattens `cause`), so this is
+// a plain object. `name` repeats `type` for code that reads `error.name`.
+const failure = (type: string, message: string, payload?: unknown) => ({
+  name: type,
+  type,
+  message,
+  ...(payload !== undefined && { payload }),
+});
 type WalletManifestwithMetadata = WalletManifest & {
   metadata: {
     signPageURL: string;
@@ -63,7 +71,7 @@ function requestWallet<T>(
       cleanup();
       popup.close();
       reject(
-        signingFailure(
+        failure(
           'ReadyTimeoutError',
           `Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`,
         ),
@@ -86,14 +94,14 @@ function requestWallet<T>(
         resolve(msg.result as T);
       } else if (msg.type === 'ERROR') {
         cleanup();
-        reject(parseSigningFailure(msg.error));
+        reject(failure(msg.error.type ?? 'Error', msg.error.message, msg.error.payload));
       }
     };
 
     const closedPoll = setInterval(() => {
       if (popup.closed) {
         cleanup();
-        reject(signingFailure('WindowClosedError', 'Privy Sign window closed'));
+        reject(failure('WindowClosedError', 'Privy Sign window closed'));
       }
     }, 300);
 
@@ -109,7 +117,7 @@ function requestWallet<T>(
       if (!windowId) {
         cleanup();
         window.dispatchEvent(new Event('popup-blocked'));
-        reject(signingFailure('PopupBlockedError', 'Popup blocked by the browser'));
+        reject(failure('PopupBlockedError', 'Popup blocked by the browser'));
       }
     });
   });
