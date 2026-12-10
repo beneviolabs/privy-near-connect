@@ -409,6 +409,27 @@ describe('buildSignFn()', () => {
     );
   });
 
+  it('keeps the outcomes that executed when the session expires mid-batch', async () => {
+    const opener = mockOpener();
+    mockAccountInstance.signAndSendTransactions.mockRejectedValue(
+      Object.assign(new Error('User must be logged in to sign a message with the user signer'), {
+        code: 'user_signer_sign_error',
+        executedOutcomes: [TEST_TX_RESULT],
+      }),
+    );
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_BATCH_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toBeInstanceOf(NotSignedInError);
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({
+        type: 'NotSignedInError',
+        message: 'User is not signed in to Privy',
+        payload: { executedOutcomes: [TEST_TX_RESULT] },
+      }),
+      TEST_TARGET,
+    );
+  });
+
   it('forwards the transaction hash of a failed transaction in the error payload', async () => {
     const opener = mockOpener();
     mockAccountInstance.signAndSendTransaction.mockRejectedValue(

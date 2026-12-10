@@ -18,6 +18,7 @@ import type { FinalExecutionOutcome } from '@near-js/types';
 import { channelMsg, CHANNEL_SOURCE } from '@/types';
 import type { ChannelMsg, SigningPayload } from '@/types';
 import { createLogger } from '@/log';
+import { parseSigningError, signingFailure } from '@/signing-error';
 
 const LOG_PREFIX = '[privy-near-connect-executor]';
 // How long to wait for the sign page to send READY after the popup opens.
@@ -26,15 +27,6 @@ const READY_TIMEOUT_MS = 30_000;
 
 const ACCOUNT_ID_STORAGE_KEY = 'privy-near-connect:account-id';
 
-// What wallet calls reject with. near-connect copies a rejection from its sandbox to the dApp with
-// postMessage, which drops every custom field of an Error (Safari also flattens `cause`), so this is
-// a plain object. `name` repeats `type` for code that reads `error.name`.
-const failure = (type: string, message: string, payload?: unknown) => ({
-  name: type,
-  type,
-  message,
-  ...(payload !== undefined && { payload }),
-});
 type WalletManifestwithMetadata = WalletManifest & {
   metadata: {
     signPageURL: string;
@@ -71,7 +63,7 @@ function requestWallet<T>(
       cleanup();
       popup.close();
       reject(
-        failure(
+        signingFailure(
           'ReadyTimeoutError',
           `Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`,
         ),
@@ -94,14 +86,16 @@ function requestWallet<T>(
         resolve(msg.result as T);
       } else if (msg.type === 'ERROR') {
         cleanup();
-        reject(failure(msg.error.type ?? 'Error', msg.error.message, msg.error.payload));
+        // The sign page may run another version of this library, so its error is re-checked.
+        const { type, message, payload } = parseSigningError(msg.error);
+        reject(signingFailure(type, message, payload));
       }
     };
 
     const closedPoll = setInterval(() => {
       if (popup.closed) {
         cleanup();
-        reject(failure('WindowClosedError', 'Privy Sign window closed'));
+        reject(signingFailure('WindowClosedError', 'Privy Sign window closed'));
       }
     }, 300);
 
@@ -117,7 +111,7 @@ function requestWallet<T>(
       if (!windowId) {
         cleanup();
         window.dispatchEvent(new Event('popup-blocked'));
-        reject(failure('PopupBlockedError', 'Popup blocked by the browser'));
+        reject(signingFailure('PopupBlockedError', 'Popup blocked by the browser'));
       }
     });
   });

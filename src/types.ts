@@ -1,3 +1,4 @@
+import type { SignPageErrorType, SigningFailurePayload } from '@/errors';
 import type {
   SignInAndSignMessageParams,
   SignAndSendTransactionsParams,
@@ -61,16 +62,11 @@ export type SigningResult =
   | AccountWithSignedMessage[]
   | void;
 
-/** Structured error returned by the sign page when signing fails. */
+/** Error the sign page sends when signing fails. Built and re-checked by `parseSigningError`. */
 export type SigningError = {
+  type: SignPageErrorType;
   message: string;
-  type?: string;
-  /**
-   * Extra details for richer failures. For transactions: `txHash` of the transaction that failed,
-   * `blockHash` only when it executed, and for batches `executedOutcomes`, the outcomes of the ones
-   * that went through.
-   */
-  payload?: unknown;
+  payload?: SigningFailurePayload;
 };
 
 /** Identifies all messages originating from this library. */

@@ -5,7 +5,7 @@ import type {
   NearWalletBase,
   WalletManifest,
 } from '@hot-labs/near-connect/build/types/index.js';
-import { channelMsg, type ChannelMsg } from '@/types';
+import { channelMsg, CHANNEL_SOURCE, type ChannelMsg } from '@/types';
 import type { FinalExecutionOutcome } from '@near-js/types';
 
 // ---- popup factory -------------------------------------------------------
@@ -35,6 +35,11 @@ function makePopup({ blocked = false }: { blocked?: boolean } = {}): FakePopup {
 
 /** Dispatch a ChannelMsg from the sign page into the main window. */
 function send(data: ChannelMsg) {
+  window.dispatchEvent(new MessageEvent('message', { data }));
+}
+
+// Sends a message the types would not allow, as an older or broken sign page might.
+function sendRaw(data: unknown) {
   window.dispatchEvent(new MessageEvent('message', { data }));
 }
 
@@ -141,7 +146,7 @@ describe('requestWallet', () => {
       channelMsg.signRequest({ kind: 'signMessage', ...PARAMS }),
     );
 
-    send(channelMsg.error({ message: 'cleanup', type: 'SigningError' }));
+    send(channelMsg.error({ message: 'cleanup', type: 'Error' }));
     await promise.catch(() => {});
   });
 
@@ -189,42 +194,57 @@ describe('requestWallet', () => {
     await expect(promise).resolves.toEqual(result);
   });
 
-  it('rejects with the structured ERROR type attached', async () => {
-    const promise = wallet.signMessage(PARAMS);
-    sendReady();
-    send(
-      channelMsg.error({ message: 'rpc failed', type: 'ServerError', payload: { cause: 'boom' } }),
-    );
-
-    await expect(promise).rejects.toEqual({
-      message: 'rpc failed',
-      name: 'ServerError',
-      type: 'ServerError',
-      payload: { cause: 'boom' },
-    });
-  });
-
-  it('rejects with a value that keeps every field when near-connect copies it to the dApp', async () => {
+  it('rejects with the type and transaction details the sign page sent', async () => {
+    const outcome = { status: { SuccessValue: '' } } as unknown as FinalExecutionOutcome;
     const promise = wallet.signMessage(PARAMS);
     sendReady();
     send(
       channelMsg.error({
-        message: 'b failed',
-        type: 'NotEnoughBalanceError',
-        payload: { txHash: 'tx', executedOutcomes: [{ id: 1 }] },
+        type: 'TransactionTimeoutError',
+        message: 'timed out',
+        payload: { txHash: 'tx', executedOutcomes: [outcome] },
       }),
     );
 
     const rejection = await promise.catch((e: unknown) => e);
+    expect(rejection).toEqual({
+      name: 'TransactionTimeoutError',
+      type: 'TransactionTimeoutError',
+      message: 'timed out',
+      payload: { txHash: 'tx', executedOutcomes: [outcome] },
+    });
     // near-connect's sandbox forwards the rejection with postMessage, which uses structuredClone.
     expect(structuredClone(rejection)).toEqual(rejection);
   });
 
-  it('falls back to the Error type when the sign page sends none', async () => {
+  // An older sign page can send anything; these arrive as raw wire data.
+  it.each([
+    ['a type from an older sign page', { type: 'T', message: 'failed', payload: { txHash: 'tx' } }],
+    [
+      'an executor-only type',
+      { type: 'WindowClosedError', message: 'failed', payload: { txHash: 'tx' } },
+    ],
+  ])('reports Error, keeping the payload, for %s', async (_, error) => {
     const promise = wallet.signMessage(PARAMS);
     sendReady();
-    send(channelMsg.error({ message: 'unknown' }));
-    await expect(promise).rejects.toEqual({ name: 'Error', type: 'Error', message: 'unknown' });
+    sendRaw({ source: CHANNEL_SOURCE, type: 'ERROR', error });
+    await expect(promise).rejects.toEqual({
+      name: 'Error',
+      type: 'Error',
+      message: 'failed',
+      payload: { txHash: 'tx' },
+    });
+  });
+
+  it('reports a generic Error when the ERROR message has no error', async () => {
+    const promise = wallet.signMessage(PARAMS);
+    sendReady();
+    sendRaw({ source: CHANNEL_SOURCE, type: 'ERROR' });
+    await expect(promise).rejects.toEqual({
+      name: 'Error',
+      type: 'Error',
+      message: 'Signing failed',
+    });
   });
 
   it('rejects when popup closes before a result arrives', async () => {
@@ -291,7 +311,7 @@ describe('requestWallet', () => {
     // Clean up
     sendReady();
     await Promise.resolve();
-    send(channelMsg.error({ message: 'cleanup', type: 'SigningError' }));
+    send(channelMsg.error({ message: 'cleanup', type: 'Error' }));
     await promise.catch(() => {});
   });
 });

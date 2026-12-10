@@ -1,5 +1,7 @@
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
 
+import type { SignPageErrorType } from '@/errors';
+import { parseSigningError } from '@/signing-error';
 import type { SigningError } from '@/types';
 
 /** Thrown when `sign` is called after the opener window is no longer available. */
@@ -50,34 +52,24 @@ export function isPrivySignedOutError(error: unknown): boolean {
 }
 
 /**
- * Converts anything thrown during signing into the structured error sent to the dApp.
+ * Converts anything thrown during signing into the error sent to the dApp.
  *
  * `type` is one of a few values a dApp can act on; every other failure is `Error`, and `message`
  * says what went wrong. Upstream names (near-api-js, Privy) are deliberately not forwarded: they
  * change between versions, and a dApp handles them all the same way.
- * Transaction details attached by `AccountWithPrivySigner` are forwarded in `payload` so the dApp
- * can check what reached the chain.
+ * Transaction details attached by `AccountWithPrivySigner` go in `payload` so the dApp can check
+ * what reached the chain.
  */
 export function toSigningError(thrown: unknown): SigningError {
-  const fields = (typeof thrown === 'object' && thrown !== null ? thrown : {}) as Record<
-    string,
-    unknown
-  >;
-  const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
-
-  const type =
-    thrown instanceof NotSignedInError || thrown instanceof NoNearWalletError
-      ? thrown.name
-      : thrown instanceof TransactionTimeoutError
-        ? 'TransactionTimeoutError'
-        : 'Error';
-  const message = str(fields.message) ?? String(thrown);
-
-  const payload = {
-    ...(str(fields.txHash) && { txHash: fields.txHash }),
-    // Only executed transactions have a block hash, so its presence tells the dApp it executed.
-    ...(str(fields.txHash) && str(fields.blockHash) && { blockHash: fields.blockHash }),
-    ...(Array.isArray(fields.executedOutcomes) && { executedOutcomes: fields.executedOutcomes }),
-  };
-  return Object.keys(payload).length ? { type, message, payload } : { type, message };
+  const type: SignPageErrorType =
+    thrown instanceof NotSignedInError
+      ? 'NotSignedInError'
+      : thrown instanceof NoNearWalletError
+        ? 'NoNearWalletError'
+        : thrown instanceof TransactionTimeoutError
+          ? 'TransactionTimeoutError'
+          : 'Error';
+  const raw = (thrown as { message?: unknown } | null)?.message;
+  const message = typeof raw === 'string' && raw ? raw : String(thrown);
+  return parseSigningError({ type, message, payload: thrown });
 }

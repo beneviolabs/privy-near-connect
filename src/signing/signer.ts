@@ -134,7 +134,10 @@ export function buildSignFn(
       logger.debug('→ RESULT posted', resultMsg);
       window.opener.postMessage(resultMsg, target);
     } catch (error) {
-      const signingError = isPrivySignedOutError(error) ? new NotSignedInError() : error;
+      // Keep the batch's transaction details: they say what already executed before sign-out.
+      const signingError = isPrivySignedOutError(error)
+        ? Object.assign(new NotSignedInError(), pickTxDetails(error))
+        : error;
       postSigningError(target, signingError, logger);
       throw signingError;
     } finally {
@@ -150,6 +153,11 @@ export function buildRejectFn(target: string, debug = false): (error: unknown) =
     postSigningError(target, error, logger);
     window.close();
   };
+}
+
+function pickTxDetails(error: unknown) {
+  const { txHash, executedOutcomes } = (error ?? {}) as Record<string, unknown>;
+  return { txHash, executedOutcomes };
 }
 
 function postSigningError(target: string, error: unknown, logger: Logger) {

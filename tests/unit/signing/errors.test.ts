@@ -95,39 +95,21 @@ describe('toSigningError() message', () => {
 });
 
 describe('toSigningError() payload', () => {
+  // The rules for each field are tested in signing-error.test.ts.
+  it('reads the transaction details attached to the thrown error', () => {
+    const error = Object.assign(new Error('x'), {
+      txHash: 'tx',
+      blockHash: 'block',
+      executedOutcomes: [],
+    });
+    expect(toSigningError(error).payload).toEqual({
+      txHash: 'tx',
+      blockHash: 'block',
+      executedOutcomes: [],
+    });
+  });
+
   it('omits payload when there are no transaction details', () => {
     expect(toSigningError(new Error('x'))).not.toHaveProperty('payload');
-  });
-
-  it('forwards the transaction and block hash', () => {
-    const error = Object.assign(new Error('x'), { txHash: 'tx', blockHash: 'block' });
-    expect(toSigningError(error).payload).toEqual({ txHash: 'tx', blockHash: 'block' });
-  });
-
-  it('omits blockHash when the transaction never executed (a timed-out send)', () => {
-    const payload = toSigningError(Object.assign(new Error('x'), { txHash: 'tx' })).payload;
-    expect(payload).toEqual({ txHash: 'tx' });
-    expect(payload).not.toHaveProperty('blockHash');
-  });
-
-  it('forwards executed batch outcomes, including an empty list', () => {
-    expect(toSigningError(Object.assign(new Error('x'), { executedOutcomes: [] })).payload).toEqual(
-      {
-        executedOutcomes: [],
-      },
-    );
-    expect(
-      toSigningError(Object.assign(new Error('x'), { txHash: 'tx', executedOutcomes: [{ id: 1 }] }))
-        .payload,
-    ).toEqual({ txHash: 'tx', executedOutcomes: [{ id: 1 }] });
-  });
-
-  it.each([
-    ['a non-string txHash', { txHash: 42 }],
-    ['a blockHash without a txHash', { blockHash: 'block' }],
-    ['an empty txHash', { txHash: '' }],
-    ['a non-array executedOutcomes', { executedOutcomes: 'nope' }],
-  ])('ignores %s', (_, fields) => {
-    expect(toSigningError(Object.assign(new Error('x'), fields))).not.toHaveProperty('payload');
   });
 });

@@ -30,6 +30,8 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
 
   i. Add a manifest.json to your dApp with the URL of your sign page:
 
+  <!-- TODO(release): point `executor` at the commit that ships the new error shape. -->
+
   ```json
   {
   "version": "1.0.0",
@@ -235,10 +237,15 @@ browser. This allows the sign page to auth during calls to Privy APIs for signin
 
 When signing fails, the promise rejects with a plain object, `{ name, type, message, payload? }`, not an `Error` instance. near-connect passes the rejection out of its sandbox with `postMessage`, which strips every custom field from an `Error`, so a plain object is the only shape whose fields reach your app. Branch on `type`; `name` repeats it.
 
+To type the rejection, import from `@peerfolio/privy-near-connect/errors`. That entry has no side effects, unlike `./executor`, which registers the wallet when loaded. `isSigningFailure` also tells this wallet's failures apart from near-connect's own `Error`s.
+
 ```ts
+import { isSigningFailure } from '@peerfolio/privy-near-connect/errors';
+
 try {
   await wallet.signAndSendTransactions({ transactions });
 } catch (error) {
+  if (!isSigningFailure(error)) throw error;
   switch (error.type) {
     case 'NotSignedInError':
       return showLogin();
@@ -246,7 +253,7 @@ try {
       return; // the user cancelled
     case 'TransactionTimeoutError':
       return checkLater(error.payload.txHash); // may still land: don't resend blindly
-    default:
+    default: // keep this: new types may be added in minor releases
       showError(error.message);
   }
 }
@@ -262,11 +269,17 @@ try {
 | `TransactionTimeoutError` | The RPC stopped waiting. **The transaction may still succeed.** | Don't blindly retry: look up `error.payload.txHash` first. |
 | `Error` | Anything else: a failed transaction, a Privy error, a cancelled MFA prompt. | Show `error.message`. |
 
-`type` is always one of these values. Names from Privy or near-api-js are not forwarded, because they change between versions. `message` describes the failure, and the sign page's console has the original error when `debug` is on.
+`type` is always one of these values; new ones may be added in minor releases. Names from Privy or near-api-js are not forwarded, because they change between versions. `message` describes the failure, and the sign page's console has the original error when `debug` is on.
 
-When a transaction fails, `error.payload.txHash` names it. `blockHash` is present only when the transaction executed, so it is missing after a timeout.
+`error.payload` holds transaction details, whatever the `type`. Every field is optional:
 
-`signAndSendTransactions` sends transactions one at a time, in array order, waiting for each to execute before sending the next. This matches how most NEAR wallets behave, though no NEP requires it. **A failure stops the rest of the batch.** `error.payload.executedOutcomes` lists the outcomes of the transactions that went through before the failure (empty if the first one failed). On retry, drop the transactions that already executed.
+| Field | When it's present |
+|---|---|
+| `txHash` | The failed transaction was signed. Present after a timeout, when it may still land. |
+| `blockHash` | The failed transaction executed. Missing after a timeout. |
+| `executedOutcomes` | Any `signAndSendTransactions` failure, including `NotSignedInError`: the outcomes of the transactions that went through first, as a successful call returns them, or `[]` if the first one failed. Missing for single transactions and message signing. |
+
+`signAndSendTransactions` sends transactions one at a time, in array order, waiting for each to execute before sending the next. This matches how most NEAR wallets behave, though no NEP requires it. **A failure stops the rest of the batch.** On retry, drop the transactions listed in `error.payload.executedOutcomes`.
 
 Note: on the sign page itself, `privy.user.get()` *rejects* (it does not return `{ user: null }`) when nobody is signed in, with `error.code === 'missing_or_invalid_token'`. Treat that code as "show your login form"; let any other error surface.
 
