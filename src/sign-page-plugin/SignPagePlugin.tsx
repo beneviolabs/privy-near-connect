@@ -114,6 +114,9 @@ export function SignPagePlugin(props: SignPageProps) {
   };
 
   const rootClass = theme?.className ? `pnc-root ${theme.className}` : 'pnc-root';
+  // A signed-out visitor sees the not-signed-in screen in place of the approval screen.
+  const shownStatus: Status =
+    signedOut && status.kind === 'ready' ? { kind: 'signedOut', session: status.session } : status;
 
   return (
     <Theme
@@ -128,14 +131,7 @@ export function SignPagePlugin(props: SignPageProps) {
     >
       <div className="pnc-page">
         <div className="pnc-card">
-          {renderBody(
-            signedOut && status.kind === 'ready'
-              ? { kind: 'signedOut', session: status.session }
-              : status,
-            currentAccountId,
-            handleApprove,
-            handleCancel,
-          )}
+          {renderBody(shownStatus, currentAccountId, handleApprove, handleCancel)}
         </div>
       </div>
     </Theme>

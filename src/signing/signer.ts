@@ -136,9 +136,12 @@ export function buildSignFn(
       logger.debug('→ RESULT posted', resultMsg);
       window.opener.postMessage(resultMsg, target);
     } catch (error) {
-      // Keep the batch's transaction details: they say what already executed before sign-out.
+      // Keep the batch's executed outcomes: they say what went through before the sign-out.
+      // No txHash to keep: a sign-out fails the signing itself, so nothing was signed.
       const signingError = isPrivySignedOutError(error)
-        ? Object.assign(new NotSignedInError(), pickTxDetails(error))
+        ? Object.assign(new NotSignedInError(), {
+            executedOutcomes: (error as SigningFailurePayload).executedOutcomes,
+          })
         : error;
       postSigningError(target, signingError, logger);
       throw signingError;
@@ -155,11 +158,6 @@ export function buildRejectFn(target: string, debug = false): (error: unknown) =
     postSigningError(target, error, logger);
     window.close();
   };
-}
-
-function pickTxDetails(error: unknown): SigningFailurePayload {
-  const { txHash, executedOutcomes } = (error ?? {}) as SigningFailurePayload;
-  return { txHash, executedOutcomes };
 }
 
 function postSigningError(target: string, error: unknown, logger: Logger) {
