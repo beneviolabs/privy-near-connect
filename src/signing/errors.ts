@@ -1,6 +1,5 @@
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
 
-import type { SignPageErrorType } from '@/errors';
 import { parseSigningError } from '@/signing-error';
 import type { SigningError } from '@/types';
 
@@ -61,15 +60,12 @@ export function isPrivySignedOutError(error: unknown): boolean {
  * what reached the chain.
  */
 export function toSigningError(thrown: unknown): SigningError {
-  const type: SignPageErrorType =
-    thrown instanceof NotSignedInError
-      ? 'NotSignedInError'
-      : thrown instanceof NoNearWalletError
-        ? 'NoNearWalletError'
-        : thrown instanceof TransactionTimeoutError
-          ? 'TransactionTimeoutError'
-          : 'Error';
-  const raw = (thrown as { message?: unknown } | null)?.message;
-  const message = typeof raw === 'string' && raw ? raw : String(thrown);
-  return parseSigningError({ type, message, payload: thrown });
+  const { name, message } = (thrown ?? {}) as { name?: unknown; message?: unknown };
+  // Our own errors set `name` explicitly; near-api-js class names can be minified away.
+  const type = thrown instanceof TransactionTimeoutError ? 'TransactionTimeoutError' : name;
+  return parseSigningError({
+    type,
+    message: typeof message === 'string' && message ? message : String(thrown),
+    payload: thrown,
+  });
 }

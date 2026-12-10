@@ -21,6 +21,7 @@ import { Account, JsonRpcProvider, PublicKey, Signer, encodeSignedDelegate } fro
 import { signMessage as signNep413Message } from 'near-api-js/nep413';
 import { base58, base64 } from '@scure/base';
 
+import type { SigningFailurePayload } from '@/errors';
 import type { Logger } from '@/log';
 import { hexSignatureToBytes, publicKeyFromImplicit, toNearAction } from '@/signing/utils';
 import type { PrivyNearWallet } from '@/signing/signer';
@@ -100,7 +101,8 @@ export class PrivySigner extends Signer {
       return await send();
     } catch (error) {
       const txHash = this.signedTxHash;
-      if (txHash && isObject(error) && !('txHash' in error)) Object.assign(error, { txHash });
+      if (txHash && isObject(error) && !('txHash' in error))
+        Object.assign(error, { txHash } satisfies PayloadFields);
       throw error;
     }
   }
@@ -244,7 +246,7 @@ export class AccountWithPrivySigner extends Account {
       try {
         executedOutcomes.push(await this.signAndSendTransaction(tx));
       } catch (error) {
-        if (isObject(error)) Object.assign(error, { executedOutcomes });
+        if (isObject(error)) Object.assign(error, { executedOutcomes } satisfies PayloadFields);
         throw error;
       }
     }
@@ -287,6 +289,10 @@ export class AccountWithPrivySigner extends Account {
     return { signedDelegateActions };
   }
 }
+
+// Checks the names of the fields attached to errors for `payload`. Only names: near-api-js types
+// outcomes as RPC responses, while the payload uses near-connect's FinalExecutionOutcome.
+type PayloadFields = Partial<Record<keyof SigningFailurePayload, unknown>>;
 
 function isObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null;

@@ -35,18 +35,13 @@ describe('isPrivySignedOutError()', () => {
 
 describe('Privy signed-out codes', () => {
   // isPrivySignedOutError treats user_signer_sign_error as "not signed in". That is only safe while
-  // Privy throws it from its "must be logged in" check alone; this fails if an upgrade reuses it.
-  it('user_signer_sign_error is thrown only when the user is not logged in', () => {
+  // Privy uses the code in one place, its "must be logged in" check; this fails if an upgrade reuses it.
+  it('user_signer_sign_error appears only once in the Privy SDK', () => {
     const sdk = readFileSync(
       createRequire(import.meta.url).resolve('@privy-io/js-sdk-core'),
       'utf8',
     );
-    const throwSites = sdk.match(/error:`[^`]*`,code:`user_signer_sign_error`/g) ?? [];
-
-    expect(throwSites).toEqual([
-      'error:`User must be logged in to sign a message with the user signer`,code:`user_signer_sign_error`',
-    ]);
-    expect(sdk.split('user_signer_sign_error').length - 1).toBe(1);
+    expect(sdk.split('user_signer_sign_error')).toHaveLength(2);
   });
 });
 

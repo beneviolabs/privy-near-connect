@@ -1,6 +1,8 @@
 import type Privy from '@privy-io/js-sdk-core';
 import type { LinkedAccountEmbeddedWallet } from '@privy-io/api-types';
 
+import type { SigningFailurePayload } from '@/errors';
+
 import {
   isPrivySignedOutError,
   NoNearWalletError,
@@ -155,8 +157,8 @@ export function buildRejectFn(target: string, debug = false): (error: unknown) =
   };
 }
 
-function pickTxDetails(error: unknown) {
-  const { txHash, executedOutcomes } = (error ?? {}) as Record<string, unknown>;
+function pickTxDetails(error: unknown): SigningFailurePayload {
+  const { txHash, executedOutcomes } = (error ?? {}) as SigningFailurePayload;
   return { txHash, executedOutcomes };
 }
 

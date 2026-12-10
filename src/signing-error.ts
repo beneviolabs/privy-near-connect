@@ -1,14 +1,16 @@
-import type { SignPageErrorType, SigningFailure, SigningFailureType } from '@/errors';
+import type { SigningFailure, SigningFailureType } from '@/errors';
 import type { SigningError } from '@/types';
 
-// The only types a sign page may send. The executor's own types (popup blocked, window closed,
-// ready timeout) are never valid on the wire.
-const SIGN_PAGE_ERROR_TYPES: readonly string[] = [
+// The only types a sign page may send, each the `name` of the error it stands for. The executor's
+// own types (popup blocked, window closed, ready timeout) are never valid on the wire.
+const SIGN_PAGE_ERROR_TYPES = [
   'NotSignedInError',
   'NoNearWalletError',
   'TransactionTimeoutError',
   'Error',
-] satisfies SignPageErrorType[];
+] as const;
+
+export type SignPageErrorType = (typeof SIGN_PAGE_ERROR_TYPES)[number];
 
 /**
  * Turns any value into a valid sign-page error. The sign page builds its error through this before
@@ -28,7 +30,9 @@ export function parseSigningError(raw: unknown): SigningError {
     ...(Array.isArray(executedOutcomes) && { executedOutcomes }),
   };
   return {
-    type: SIGN_PAGE_ERROR_TYPES.includes(type as string) ? (type as SignPageErrorType) : 'Error',
+    type: (SIGN_PAGE_ERROR_TYPES as readonly unknown[]).includes(type)
+      ? (type as SignPageErrorType)
+      : 'Error',
     message: nonEmptyString(message) ?? 'Signing failed',
     ...(Object.keys(parsed).length && { payload: parsed }),
   };
