@@ -1,3 +1,5 @@
+import type { SigningFailurePayload } from '@/errors';
+import type { SignPageErrorType } from '@/signing-error';
 import type {
   SignInAndSignMessageParams,
   SignAndSendTransactionsParams,
@@ -61,12 +63,11 @@ export type SigningResult =
   | AccountWithSignedMessage[]
   | void;
 
-/** Structured error returned by the sign page when signing fails. */
+/** Error the sign page sends when signing fails. Built and re-checked by `parseSigningError`. */
 export type SigningError = {
+  type: SignPageErrorType;
   message: string;
-  type?: string;
-  /** Optional extra error payload for richer failures. */
-  payload?: unknown;
+  payload?: SigningFailurePayload;
 };
 
 /** Identifies all messages originating from this library. */
@@ -143,4 +144,9 @@ export type SignPageSession = {
   targetOrigin: string;
   /** Signs the payload using Privy and posts the result to the opener. */
   sign: () => Promise<void>;
+  /**
+   * Reports `error` to the opener without signing, then closes the popup. Its `name` becomes the
+   * `type` when it is one a sign page may send, such as `NotSignedInError`; otherwise `Error`.
+   */
+  reject: (error: Error) => void;
 };

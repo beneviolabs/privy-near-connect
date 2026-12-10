@@ -5,7 +5,7 @@ import type {
   NearWalletBase,
   WalletManifest,
 } from '@hot-labs/near-connect/build/types/index.js';
-import { channelMsg, type ChannelMsg } from '@/types';
+import { channelMsg, CHANNEL_SOURCE, type ChannelMsg } from '@/types';
 import type { FinalExecutionOutcome } from '@near-js/types';
 
 // ---- popup factory -------------------------------------------------------
@@ -35,6 +35,11 @@ function makePopup({ blocked = false }: { blocked?: boolean } = {}): FakePopup {
 
 /** Dispatch a ChannelMsg from the sign page into the main window. */
 function send(data: ChannelMsg) {
+  window.dispatchEvent(new MessageEvent('message', { data }));
+}
+
+// Sends a message the types would not allow, as an older or broken sign page might.
+function sendRaw(data: unknown) {
   window.dispatchEvent(new MessageEvent('message', { data }));
 }
 
@@ -141,7 +146,7 @@ describe('requestWallet', () => {
       channelMsg.signRequest({ kind: 'signMessage', ...PARAMS }),
     );
 
-    send(channelMsg.error({ message: 'cleanup', type: 'SigningError' }));
+    send(channelMsg.error({ message: 'cleanup', type: 'Error' }));
     await promise.catch(() => {});
   });
 
@@ -189,25 +194,56 @@ describe('requestWallet', () => {
     await expect(promise).resolves.toEqual(result);
   });
 
-  it('rejects with the message from ERROR', async () => {
-    const promise = wallet.signMessage(PARAMS);
-    sendReady();
-    send(channelMsg.error({ message: 'user rejected', type: 'SigningError' }));
-    await expect(promise).rejects.toThrow('user rejected');
-  });
-
-  it('rejects with the structured ERROR type attached', async () => {
+  it('rejects with the type and transaction details the sign page sent', async () => {
+    const outcome = { status: { SuccessValue: '' } } as unknown as FinalExecutionOutcome;
     const promise = wallet.signMessage(PARAMS);
     sendReady();
     send(
-      channelMsg.error({ message: 'rpc failed', type: 'ServerError', payload: { cause: 'boom' } }),
+      channelMsg.error({
+        type: 'TransactionTimeoutError',
+        message: 'timed out',
+        payload: { txHash: 'tx', executedOutcomes: [outcome] },
+      }),
     );
 
-    await expect(promise).rejects.toMatchObject({
-      message: 'rpc failed',
-      name: 'ServerError',
-      type: 'ServerError',
-      payload: { cause: 'boom' },
+    const rejection = await promise.catch((e: unknown) => e);
+    expect(rejection).toEqual({
+      name: 'TransactionTimeoutError',
+      type: 'TransactionTimeoutError',
+      message: 'timed out',
+      payload: { txHash: 'tx', executedOutcomes: [outcome] },
+    });
+    // near-connect's sandbox forwards the rejection with postMessage, which uses structuredClone.
+    expect(structuredClone(rejection)).toEqual(rejection);
+  });
+
+  // An older sign page can send anything; these arrive as raw wire data.
+  it.each([
+    ['a type from an older sign page', { type: 'T', message: 'failed', payload: { txHash: 'tx' } }],
+    [
+      'an executor-only type',
+      { type: 'WindowClosedError', message: 'failed', payload: { txHash: 'tx' } },
+    ],
+  ])('reports Error, keeping the payload, for %s', async (_, error) => {
+    const promise = wallet.signMessage(PARAMS);
+    sendReady();
+    sendRaw({ source: CHANNEL_SOURCE, type: 'ERROR', error });
+    await expect(promise).rejects.toEqual({
+      name: 'Error',
+      type: 'Error',
+      message: 'failed',
+      payload: { txHash: 'tx' },
+    });
+  });
+
+  it('reports a generic Error when the ERROR message has no error', async () => {
+    const promise = wallet.signMessage(PARAMS);
+    sendReady();
+    sendRaw({ source: CHANNEL_SOURCE, type: 'ERROR' });
+    await expect(promise).rejects.toEqual({
+      name: 'Error',
+      type: 'Error',
+      message: 'Signing failed',
     });
   });
 
@@ -216,7 +252,11 @@ describe('requestWallet', () => {
     const promise = wallet.signMessage(PARAMS);
     popup.close();
     vi.advanceTimersByTime(300);
-    await expect(promise).rejects.toThrow('Privy Sign window closed');
+    await expect(promise).rejects.toEqual({
+      message: 'Privy Sign window closed',
+      type: 'WindowClosedError',
+      name: 'WindowClosedError',
+    });
   });
 
   it('rejects and dispatches popup-blocked when windowIdPromise resolves to null', async () => {
@@ -224,7 +264,11 @@ describe('requestWallet', () => {
     const blocked: Event[] = [];
     window.addEventListener('popup-blocked', (e) => blocked.push(e), { once: true });
 
-    await expect(wallet.signMessage(PARAMS)).rejects.toThrow('Popup blocked by the browser');
+    await expect(wallet.signMessage(PARAMS)).rejects.toEqual({
+      message: 'Popup blocked by the browser',
+      type: 'PopupBlockedError',
+      name: 'PopupBlockedError',
+    });
     expect(blocked).toHaveLength(1);
   });
 
@@ -233,7 +277,11 @@ describe('requestWallet', () => {
     const promise = wallet.signMessage(PARAMS);
 
     vi.advanceTimersByTime(30_000);
-    await expect(promise).rejects.toThrow('Timed out waiting for READY message');
+    await expect(promise).rejects.toEqual({
+      type: 'ReadyTimeoutError',
+      name: 'ReadyTimeoutError',
+      message: 'Timed out waiting for READY message after 30000ms',
+    });
     expect(popup.closed).toBe(true);
   });
 
@@ -263,7 +311,7 @@ describe('requestWallet', () => {
     // Clean up
     sendReady();
     await Promise.resolve();
-    send(channelMsg.error({ message: 'cleanup', type: 'SigningError' }));
+    send(channelMsg.error({ message: 'cleanup', type: 'Error' }));
     await promise.catch(() => {});
   });
 });

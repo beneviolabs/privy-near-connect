@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import { initSigningPage } from '@/sign-page';
 import type { SignPageOptions, SignPageSession } from '@/types';
 import { ApprovalScreen } from '@/sign-page-plugin/ApprovalScreen';
+import { ActionButton } from '@/sign-page-plugin/components';
 import { isPrivyNearWallet, type PrivyNearWallet } from '@/signing/signer';
+import { isPrivySignedOutError, NotSignedInError } from '@/signing/errors';
 
 /** Visual configuration for the sign-page theme and outer shell. */
 export type SignPageTheme = Omit<
@@ -33,6 +35,7 @@ type Status =
   | { kind: 'waiting' }
   | { kind: 'ready'; session: SignPageSession }
   | { kind: 'signing'; session: SignPageSession }
+  | { kind: 'signedOut'; session: SignPageSession }
   | { kind: 'error'; message: string };
 
 /**
@@ -65,6 +68,7 @@ export function SignPagePlugin(props: SignPageProps) {
   const panelBackground = theme?.panelBackground ?? 'solid';
   const [status, setStatus] = useState<Status>({ kind: 'waiting' });
   const [currentAccountId, setCurrentAccountId] = useState<string>();
+  const [signedOut, setSignedOut] = useState(false);
 
   // Initialize once on mount and abort on unmount. `privy`/`options` are captured from the
   // first render; consumers pass `options` as a fresh object literal each render, so listing
@@ -77,7 +81,9 @@ export function SignPagePlugin(props: SignPageProps) {
       .then((accountId) => {
         if (!signal.aborted) setCurrentAccountId(accountId);
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => {
+        if (!signal.aborted && isPrivySignedOutError(e)) setSignedOut(true);
+      });
 
     initSigningPage(privy, { ...options, signal })
       .then((session) => {
@@ -108,6 +114,9 @@ export function SignPagePlugin(props: SignPageProps) {
   };
 
   const rootClass = theme?.className ? `pnc-root ${theme.className}` : 'pnc-root';
+  // A signed-out visitor sees the not-signed-in screen in place of the approval screen.
+  const shownStatus: Status =
+    signedOut && status.kind === 'ready' ? { kind: 'signedOut', session: status.session } : status;
 
   return (
     <Theme
@@ -122,7 +131,7 @@ export function SignPagePlugin(props: SignPageProps) {
     >
       <div className="pnc-page">
         <div className="pnc-card">
-          {renderBody(status, currentAccountId, handleApprove, handleCancel)}
+          {renderBody(shownStatus, currentAccountId, handleApprove, handleCancel)}
         </div>
       </div>
     </Theme>
@@ -156,6 +165,20 @@ function renderBody(
   }
 
   const { session } = status;
+  if (status.kind === 'signedOut') {
+    const error = new NotSignedInError();
+    return (
+      <Flex p="4" flexGrow="1" direction="column" justify="center" gap="3">
+        <Callout.Root color="red" variant="soft" size="1">
+          <Callout.Text>{error.message}</Callout.Text>
+        </Callout.Root>
+        <ActionButton tone="secondary" onClick={() => session.reject(error)}>
+          Close
+        </ActionButton>
+      </Flex>
+    );
+  }
+
   return (
     <ApprovalScreen
       payload={session.payload}

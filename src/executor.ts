@@ -18,6 +18,7 @@ import type { FinalExecutionOutcome } from '@near-js/types';
 import { channelMsg, CHANNEL_SOURCE } from '@/types';
 import type { ChannelMsg, SigningPayload } from '@/types';
 import { createLogger } from '@/log';
+import { parseSigningError, signingFailure } from '@/signing-error';
 
 const LOG_PREFIX = '[privy-near-connect-executor]';
 // How long to wait for the sign page to send READY after the popup opens.
@@ -25,6 +26,7 @@ const LOG_PREFIX = '[privy-near-connect-executor]';
 const READY_TIMEOUT_MS = 30_000;
 
 const ACCOUNT_ID_STORAGE_KEY = 'privy-near-connect:account-id';
+
 type WalletManifestwithMetadata = WalletManifest & {
   metadata: {
     signPageURL: string;
@@ -60,7 +62,12 @@ function requestWallet<T>(
     const readyTimeoutId = setTimeout(() => {
       cleanup();
       popup.close();
-      reject(new Error(`Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`));
+      reject(
+        signingFailure(
+          'ReadyTimeoutError',
+          `Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`,
+        ),
+      );
     }, READY_TIMEOUT_MS);
 
     const handler = (event: MessageEvent) => {
@@ -79,20 +86,16 @@ function requestWallet<T>(
         resolve(msg.result as T);
       } else if (msg.type === 'ERROR') {
         cleanup();
-        reject(
-          Object.assign(new Error(msg.error.message), {
-            name: msg.error.type,
-            type: msg.error.type,
-            payload: msg.error.payload,
-          }),
-        );
+        // The sign page may run another version of this library, so its error is re-checked.
+        const { type, message, payload } = parseSigningError(msg.error);
+        reject(signingFailure(type, message, payload));
       }
     };
 
     const closedPoll = setInterval(() => {
       if (popup.closed) {
         cleanup();
-        reject(new Error('Privy Sign window closed'));
+        reject(signingFailure('WindowClosedError', 'Privy Sign window closed'));
       }
     }, 300);
 
@@ -108,7 +111,7 @@ function requestWallet<T>(
       if (!windowId) {
         cleanup();
         window.dispatchEvent(new Event('popup-blocked'));
-        reject(new Error('Popup blocked by the browser'));
+        reject(signingFailure('PopupBlockedError', 'Popup blocked by the browser'));
       }
     });
   });

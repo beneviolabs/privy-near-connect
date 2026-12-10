@@ -11,10 +11,11 @@ import type {
 } from '@hot-labs/near-connect/build/types/index.js';
 import {
   NoNearWalletError,
+  NotSignedInError,
   UnsupportedSigningPayloadError,
   WindowOpenerClosedError,
 } from '@/signing/errors';
-import { buildSignFn, type PrivyNearWallet } from '@/signing/signer';
+import { buildRejectFn, buildSignFn, type PrivyNearWallet } from '@/signing/signer';
 import { AccountWithPrivySigner } from '@/signing/account';
 import { channelMsg, type SigningPayload } from '@/types';
 
@@ -340,7 +341,7 @@ describe('buildSignFn()', () => {
     await expect(sign()).rejects.toBeInstanceOf(NoNearWalletError);
   });
 
-  it('propagates RPC signMessage failures, posts the RPC error type, and closes the window', async () => {
+  it('propagates RPC signMessage failures, posts the error, and closes the window', async () => {
     const opener = mockOpener();
     const rpcError = Object.assign(new Error('signMessage failed'), { type: 'ServerError' });
     mockAccountInstance.ncSignMessage.mockRejectedValue(rpcError);
@@ -352,9 +353,130 @@ describe('buildSignFn()', () => {
       TEST_TARGET,
     );
     expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.error({ type: 'ServerError', message: 'signMessage failed' }),
+      channelMsg.error({ type: 'Error', message: 'signMessage failed' }),
       TEST_TARGET,
     );
+    expect(window.close).toHaveBeenCalled();
+  });
+
+  it('reports NotSignedInError when user.get() rejects for a signed-out visitor', async () => {
+    const opener = mockOpener();
+    const privy = {
+      ...mockPrivy(),
+      user: {
+        get: vi.fn().mockRejectedValue(
+          Object.assign(new Error('No tokens found in storage'), {
+            name: 'PrivyApiError',
+            code: 'missing_or_invalid_token',
+          }),
+        ),
+      },
+    } as unknown as Privy;
+
+    await expect(buildSignFn(TEST_TARGET, privy, TEST_PAYLOAD)()).rejects.toBeInstanceOf(
+      NotSignedInError,
+    );
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({ type: 'NotSignedInError', message: 'User is not signed in to Privy' }),
+      TEST_TARGET,
+    );
+  });
+
+  it('reports NotSignedInError when the session expires before signing with a preset wallet', async () => {
+    mockAccountInstance.ncSignMessage.mockRejectedValue(
+      Object.assign(new Error('User must be logged in to sign a message with the user signer'), {
+        code: 'user_signer_sign_error',
+      }),
+    );
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toBeInstanceOf(NotSignedInError);
+  });
+
+  it('passes other Privy errors through unchanged', async () => {
+    const opener = mockOpener();
+    const rateLimited = Object.assign(new Error('Too many requests'), {
+      name: 'PrivyApiError',
+      code: 'too_many_requests',
+    });
+    mockAccountInstance.ncSignMessage.mockRejectedValue(rateLimited);
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toBe(rateLimited);
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({ type: 'Error', message: 'Too many requests' }),
+      TEST_TARGET,
+    );
+  });
+
+  it('keeps the outcomes that executed when the session expires mid-batch', async () => {
+    const opener = mockOpener();
+    mockAccountInstance.signAndSendTransactions.mockRejectedValue(
+      Object.assign(new Error('User must be logged in to sign a message with the user signer'), {
+        code: 'user_signer_sign_error',
+        executedOutcomes: [TEST_TX_RESULT],
+      }),
+    );
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_BATCH_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toBeInstanceOf(NotSignedInError);
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({
+        type: 'NotSignedInError',
+        message: 'User is not signed in to Privy',
+        payload: { executedOutcomes: [TEST_TX_RESULT] },
+      }),
+      TEST_TARGET,
+    );
+  });
+
+  it('forwards the transaction hash of a failed transaction in the error payload', async () => {
+    const opener = mockOpener();
+    mockAccountInstance.signAndSendTransaction.mockRejectedValue(
+      Object.assign(new Error('Not enough balance'), {
+        name: 'NotEnoughBalanceError',
+        txHash: 'tx-hash',
+        blockHash: 'block-hash',
+      }),
+    );
+    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_TX_PAYLOAD, TEST_WALLET);
+
+    await expect(sign()).rejects.toThrow('Not enough balance');
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({
+        type: 'Error',
+        message: 'Not enough balance',
+        payload: { txHash: 'tx-hash', blockHash: 'block-hash' },
+      }),
+      TEST_TARGET,
+    );
+  });
+});
+
+describe('buildRejectFn()', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('posts the error to the opener and closes the window without signing', () => {
+    const opener = mockOpener();
+    vi.stubGlobal('close', vi.fn());
+
+    buildRejectFn(TEST_TARGET)(new NotSignedInError());
+
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      channelMsg.error({ type: 'NotSignedInError', message: 'User is not signed in to Privy' }),
+      TEST_TARGET,
+    );
+    expect(window.close).toHaveBeenCalled();
+  });
+
+  it('still closes the window when the opener is gone', () => {
+    vi.stubGlobal('opener', null);
+    vi.stubGlobal('close', vi.fn());
+
+    buildRejectFn(TEST_TARGET)(new NotSignedInError());
+
     expect(window.close).toHaveBeenCalled();
   });
 });

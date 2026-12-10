@@ -23,6 +23,10 @@
       "types": "./dist/executor.d.ts",
       "default": "./dist/executor.js"
     },
+    "./errors": {
+      "types": "./dist/errors.d.ts",
+      "default": "./dist/errors.js"
+    },
     "./sign-page": {
       "types": "./dist/sign-page.d.ts",
       "default": "./dist/sign-page.js"

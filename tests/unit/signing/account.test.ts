@@ -4,6 +4,9 @@ import { rawSign } from '@privy-io/js-sdk-core';
 import type Privy from '@privy-io/js-sdk-core';
 import type { SignInAndSignMessageParams, SignMessageParams } from '@hot-labs/near-connect';
 import { KeyPairEd25519, keyToImplicitAddress } from '@near-js/crypto';
+import { Account, Signer } from 'near-api-js';
+import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
+import { base58 } from '@scure/base';
 
 import {
   AccountWithPrivySigner,
@@ -206,5 +209,150 @@ describe('signOut()', () => {
   it('resolves with void (no-op)', async () => {
     const account = new AccountWithPrivySigner(makeConfig(), createProvider());
     await expect(account.signOut()).resolves.toBeUndefined();
+  });
+});
+
+describe('signAndSendTransaction()', () => {
+  const TX = { receiverId: 'bob.near', actions: [] };
+  const hash = (n: number) => base58.encode(new Uint8Array(32).fill(n));
+
+  // Stands in for near-api-js signing a transaction whose hash is `hash(n)`.
+  async function signAs(account: AccountWithPrivySigner, n: number) {
+    vi.spyOn(Signer.prototype, 'signTransaction').mockResolvedValueOnce({
+      txHash: new Uint8Array(32).fill(n),
+      signedTransaction: {},
+    } as never);
+    await account.privySigner.signTransaction({} as never);
+  }
+
+  it('attaches the signed transaction hash when sending times out', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(Account.prototype, 'signAndSendTransaction').mockImplementationOnce(async () => {
+      await signAs(account, 1);
+      throw new TransactionTimeoutError();
+    });
+
+    await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({ txHash: hash(1) });
+  });
+
+  it('does not report an earlier transaction’s hash when this one failed before signing', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(Account.prototype, 'signAndSendTransaction')
+      .mockImplementationOnce(async () => {
+        await signAs(account, 1);
+        return {} as never;
+      })
+      .mockRejectedValueOnce(new Error('access key lookup failed'));
+
+    await account.signAndSendTransaction(TX);
+    const error = await account.signAndSendTransaction(TX).catch((e: unknown) => e);
+
+    expect(error).not.toHaveProperty('txHash');
+  });
+
+  it('reports the hash of the latest attempt when near-api-js retries after a nonce error', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(Account.prototype, 'signAndSendTransaction')
+      .mockImplementationOnce(async function (this: AccountWithPrivySigner) {
+        await signAs(this, 1);
+        // near-api-js retries through `this`, which re-enters the override.
+        return this.signAndSendTransaction(TX);
+      })
+      .mockImplementationOnce(async function (this: AccountWithPrivySigner) {
+        await signAs(this, 2);
+        throw new TransactionTimeoutError();
+      });
+
+    await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({ txHash: hash(2) });
+  });
+
+  it('keeps the hash near-api-js already attached', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(Account.prototype, 'signAndSendTransaction').mockImplementationOnce(async () => {
+      await signAs(account, 1);
+      throw Object.assign(new Error('failed'), { txHash: 'executed-hash' });
+    });
+
+    await expect(account.signAndSendTransaction(TX)).rejects.toMatchObject({
+      txHash: 'executed-hash',
+    });
+  });
+
+  it('passes the converted actions to near-api-js', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    const send = vi
+      .spyOn(Account.prototype, 'signAndSendTransaction')
+      .mockResolvedValueOnce({} as never);
+
+    await account.signAndSendTransaction({
+      receiverId: 'bob.near',
+      actions: [{ type: 'Transfer', params: { deposit: '1' } }],
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      receiverId: 'bob.near',
+      actions: [expect.objectContaining({ transfer: expect.anything() })],
+    });
+  });
+});
+
+describe('signAndSendTransactions()', () => {
+  const TXS = [
+    { receiverId: 'a.near', actions: [] },
+    { receiverId: 'b.near', actions: [] },
+    { receiverId: 'c.near', actions: [] },
+  ];
+
+  it('sends transactions one at a time, in order', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    const order: string[] = [];
+    let inFlight = 0;
+    vi.spyOn(account, 'signAndSendTransaction').mockImplementation(async ({ receiverId }) => {
+      expect(inFlight).toBe(0);
+      inFlight++;
+      await Promise.resolve();
+      order.push(receiverId);
+      inFlight--;
+      return { receiverId } as never;
+    });
+
+    const results = await account.signAndSendTransactions({ transactions: TXS });
+
+    expect(order).toEqual(['a.near', 'b.near', 'c.near']);
+    expect(results).toEqual([
+      { receiverId: 'a.near' },
+      { receiverId: 'b.near' },
+      { receiverId: 'c.near' },
+    ]);
+  });
+
+  it('stops at the first failure and reports the outcomes that executed', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    const send = vi
+      .spyOn(account, 'signAndSendTransaction')
+      .mockResolvedValueOnce({ receiverId: 'a.near' } as never)
+      .mockRejectedValueOnce(new Error('b failed'));
+
+    await expect(account.signAndSendTransactions({ transactions: TXS })).rejects.toMatchObject({
+      message: 'b failed',
+      executedOutcomes: [{ receiverId: 'a.near' }],
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports an empty executedOutcomes list when the first transaction fails', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(account, 'signAndSendTransaction').mockRejectedValueOnce(new Error('a failed'));
+
+    await expect(account.signAndSendTransactions({ transactions: TXS })).rejects.toMatchObject({
+      executedOutcomes: [],
+    });
+  });
+
+  it('rethrows a non-object failure untouched', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(account, 'signAndSendTransaction').mockRejectedValueOnce('boom');
+
+    await expect(account.signAndSendTransactions({ transactions: TXS })).rejects.toBe('boom');
   });
 });

@@ -1,8 +1,13 @@
 import type Privy from '@privy-io/js-sdk-core';
 import type { LinkedAccountEmbeddedWallet } from '@privy-io/api-types';
 
+import type { SigningFailurePayload } from '@/errors';
+
 import {
+  isPrivySignedOutError,
   NoNearWalletError,
+  NotSignedInError,
+  toSigningError,
   UnsupportedSigningPayloadError,
   WindowOpenerClosedError,
 } from '@/signing/errors';
@@ -69,6 +74,7 @@ async function getUserNearWallet(privy: Privy, logger: Logger): Promise<PrivyNea
  * @throws {@link WindowOpenerClosedError} If `window.opener` is no longer available when the returned signer runs.
  * @throws {@link UnsupportedSigningPayloadError} If the payload is not a supported signer request.
  * @throws {@link NoNearWalletError} If no linked NEAR wallet is available and no `wallet` was provided.
+ * @throws {@link NotSignedInError} If the visitor has no Privy session, or it expired before signing.
  * @throws {@link PrivyApiError} This comes from the Privy lib and is thrown if an error occurs during API calls.
  */
 export function buildSignFn(
@@ -130,7 +136,13 @@ export function buildSignFn(
       logger.debug('→ RESULT posted', resultMsg);
       window.opener.postMessage(resultMsg, target);
     } catch (error) {
-      const signingError = error as Error & { type?: string };
+      // Keep the batch's executed outcomes: they say what went through before the sign-out.
+      // No txHash to keep: a sign-out fails the signing itself, so nothing was signed.
+      const signingError = isPrivySignedOutError(error)
+        ? Object.assign(new NotSignedInError(), {
+            executedOutcomes: (error as SigningFailurePayload).executedOutcomes,
+          })
+        : error;
       postSigningError(target, signingError, logger);
       throw signingError;
     } finally {
@@ -139,13 +151,19 @@ export function buildSignFn(
   };
 }
 
-function postSigningError(target: string, error: Error & { type?: string }, logger: Logger) {
+/** Builds a callback that reports `error` to the opener without signing, then closes the popup. */
+export function buildRejectFn(target: string, debug = false): (error: unknown) => void {
+  const logger = createLogger(LOG_PREFIX, debug);
+  return (error) => {
+    postSigningError(target, error, logger);
+    window.close();
+  };
+}
+
+function postSigningError(target: string, error: unknown, logger: Logger) {
   if (!window.opener) return;
 
-  const errorMsg = channelMsg.error({
-    type: error.type ?? error.name,
-    message: error.message,
-  });
+  const errorMsg = channelMsg.error(toSigningError(error));
 
   logger.debug('→ ERROR posted', errorMsg);
   window.opener.postMessage(errorMsg, target);
