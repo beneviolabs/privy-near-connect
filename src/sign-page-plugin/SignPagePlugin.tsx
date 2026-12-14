@@ -88,7 +88,8 @@ export function SignPagePlugin(props: SignPageProps) {
           return;
         }
         const accountId =
-          options.wallet?.address ?? user.linked_accounts.find(isPrivyNearWallet)?.address;
+          options.wallet?.address ??
+          (user.linked_accounts as unknown[]).find(isPrivyNearWallet)?.address;
         if (!accountId) {
           setStatus({ kind: 'reportable', session, error: new NoNearWalletError() });
           return;

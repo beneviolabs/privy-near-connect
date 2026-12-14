@@ -1,6 +1,4 @@
 import type Privy from '@privy-io/js-sdk-core';
-import type { LinkedAccountEmbeddedWallet } from '@privy-io/api-types';
-
 import type { SigningFailurePayload } from '@/errors';
 
 import {
@@ -19,8 +17,12 @@ import { createLogger, LOG_PREFIX, type Logger } from '@/log';
 
 export type { RpcOptions } from '@/signing/account';
 
-/** Linked Privy NEAR wallet metadata. */
-export type PrivyNearWallet = LinkedAccountEmbeddedWallet & {
+/**
+ * A NEAR wallet from the Privy user's `linked_accounts`. Typed by the fields this package reads, so
+ * it works with any Privy version's account type without depending on Privy's types package.
+ */
+export type PrivyNearWallet = {
+  type: 'wallet';
   chain_type: 'near';
   /** Privy wallet ID. */
   id: string;
