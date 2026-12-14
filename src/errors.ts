@@ -1,6 +1,13 @@
 /**
- * Types for what a wallet call rejects with. This entry has no side effects, so dApps can import
- * it (unlike `./executor`, which registers the wallet when loaded).
+ * Public: what a wallet call rejects with, and the only failure shape dApps see.
+ *
+ *   sign page ──SignPageFailure──▶ executor ──SigningFailure──▶ dApp
+ *              (internal)                    (public)
+ *
+ * The executor builds a `SigningFailure` from the sign page's internal `SignPageFailure`
+ * (`src/sign-page-failure.ts`), or from its own failures (popup blocked, window closed, ready
+ * timeout). This entry has no side effects, so dApps can import it (unlike `./executor`, which
+ * registers the wallet when loaded).
  */
 import type { FinalExecutionOutcome } from '@near-js/types';
 

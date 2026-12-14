@@ -1,3 +1,13 @@
+/**
+ * Internal: what the sign page sends the executor when signing fails. No public entry exports it,
+ * so apps never see this shape.
+ *
+ *   sign page ──SignPageFailure──▶ executor ──SigningFailure──▶ dApp
+ *              (internal)                    (public)
+ *
+ * The executor checks it again with `parseSignPageFailure` and turns it into the public
+ * `SigningFailure` (`src/errors.ts`). Bundled into the executor, so keep its imports light.
+ */
 import type { SigningFailurePayload } from '@/errors';
 
 // The only types a sign page may send, each the `name` of the error it stands for. The executor's
