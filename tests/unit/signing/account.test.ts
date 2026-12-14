@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { rawSign } from '@privy-io/js-sdk-core';
 import type Privy from '@privy-io/js-sdk-core';
 import type { SignInAndSignMessageParams, SignMessageParams } from '@hot-labs/near-connect';
@@ -213,6 +213,33 @@ describe('signOut()', () => {
 });
 
 describe('signAndSendTransaction()', () => {
+  it('gets TransactionTimeoutError from the RPC’s real timeout response', async () => {
+    // The tests below throw TransactionTimeoutError themselves; this pins how near-api-js produces it.
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          jsonrpc: '2.0',
+          id: '1',
+          error: {
+            name: 'HANDLER_ERROR',
+            cause: { name: 'TIMEOUT_ERROR', info: {} },
+            code: -32000,
+            message: 'Server error',
+            data: 'Timeout',
+          },
+        }),
+      ),
+    );
+
+    await expect(createProvider('testnet').sendJsonRpc('send_tx', {})).rejects.toBeInstanceOf(
+      TransactionTimeoutError,
+    );
+  });
+
   const TX = { receiverId: 'bob.near', actions: [] };
   const hash = (n: number) => base58.encode(new Uint8Array(32).fill(n));
 
