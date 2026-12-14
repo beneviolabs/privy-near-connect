@@ -11,8 +11,6 @@
  */
 import type { FinalExecutionOutcome } from '@near-js/types';
 
-import type { SignPageFailureType } from '@/sign-page-failure';
-
 /**
  * Every `type` a wallet call can reject with. New types may be added in minor releases, so keep a
  * `default` branch when switching on it.
@@ -28,7 +26,13 @@ import type { SignPageFailureType } from '@/sign-page-failure';
  * - `Error`: anything else, such as a failed transaction or a Privy error. Show `message`.
  */
 export type SigningFailureType =
-  SignPageFailureType | 'PopupBlockedError' | 'WindowClosedError' | 'ReadyTimeoutError';
+  | 'NotSignedInError'
+  | 'NoNearWalletError'
+  | 'TransactionTimeoutError'
+  | 'PopupBlockedError'
+  | 'WindowClosedError'
+  | 'ReadyTimeoutError'
+  | 'Error';
 
 /** Transaction details of a failure. Every field is optional; new ones may be added. */
 export type SigningFailurePayload = {
