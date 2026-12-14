@@ -35,7 +35,8 @@ type Status =
   | { kind: 'waiting' }
   | { kind: 'ready'; session: SignPageSession }
   | { kind: 'signing'; session: SignPageSession }
-  | { kind: 'signedOut'; session: SignPageSession }
+  // The request arrived but can't be signed; Close reports `error` to the dApp.
+  | { kind: 'failed'; session: SignPageSession; error: Error }
   | { kind: 'error'; message: string };
 
 /**
@@ -81,8 +82,8 @@ export function SignPagePlugin(props: SignPageProps) {
     Promise.all([initSigningPage(privy, { ...options, signal }), getSignedInUser(privy)])
       .then(([session, user]) => {
         if (signal.aborted) return;
-        if (!user) {
-          setStatus({ kind: 'signedOut', session });
+        if (user instanceof Error) {
+          setStatus({ kind: 'failed', session, error: user });
           return;
         }
         setCurrentAccountId(
@@ -163,8 +164,8 @@ function renderBody(
   }
 
   const { session } = status;
-  if (status.kind === 'signedOut') {
-    const error = new NotSignedInError();
+  if (status.kind === 'failed') {
+    const { error } = status;
     return (
       <Flex p="4" flexGrow="1" direction="column" justify="center" gap="3">
         <Callout.Root color="red" variant="soft" size="1">
@@ -189,12 +190,16 @@ function renderBody(
   );
 }
 
-/** The visitor's Privy user, or `null` when signed out. Privy throws for a signed-out visitor. */
+/**
+ * The visitor's Privy user, or the error to report to the dApp if there isn't one. Returned rather
+ * than thrown so the session survives and the dApp hears why.
+ */
 async function getSignedInUser(privy: Privy) {
   try {
-    return (await privy.user.get()).user;
+    return (await privy.user.get()).user ?? new NotSignedInError();
   } catch (e) {
-    if (isPrivySignedOutError(e)) return null;
-    throw e;
+    // Privy throws, rather than returning no user, for a signed-out visitor.
+    if (isPrivySignedOutError(e)) return new NotSignedInError();
+    return e instanceof Error ? e : new Error(String(e));
   }
 }

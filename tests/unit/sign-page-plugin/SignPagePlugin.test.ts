@@ -111,6 +111,17 @@ describe('SignPagePlugin signed-out handling', () => {
     expect(approveButton()).toBeUndefined();
   });
 
+  it('Close reports any other Privy failure to the dApp, so it learns why', async () => {
+    const reject = vi.fn();
+    vi.mocked(initSigningPage).mockResolvedValue(session(undefined, reject));
+    await render(rejecting({ code: 'too_many_requests' }));
+
+    await act(async () => closeButton()!.click());
+
+    expect(reject).toHaveBeenCalledTimes(1);
+    expect(reject.mock.calls[0]![0]).toMatchObject({ message: 'privy failed' });
+  });
+
   it('still checks the session when a wallet is passed in', async () => {
     const wallet = { id: 'wallet-id', address: WALLET_ADDRESS } as PrivyNearWallet;
 

@@ -51,15 +51,22 @@ export type SigningFailurePayload = {
 
 /** What a wallet call rejects with. A plain object, not an `Error`; `name` repeats `type`. */
 export type SigningFailure = {
+  /** Same as `type`, for code that reads `name` off any error. */
   name: SigningFailureType;
+  /** What went wrong. Branch on this. */
   type: SigningFailureType;
+  /** A readable description of the failure. */
   message: string;
+  /** Transaction details, when there are any. */
   payload?: SigningFailurePayload;
 };
 
 /**
  * Tells this wallet's failures apart from other rejections, such as near-connect's own `Error`s,
  * and types them without a cast.
+ *
+ * @param value - A wallet call's rejection, or any other value.
+ * @returns `true` when `value` is a {@link SigningFailure} from this wallet.
  */
 export function isSigningFailure(value: unknown): value is SigningFailure {
   if (typeof value !== 'object' || value === null || value instanceof Error) return false;
