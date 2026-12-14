@@ -7,7 +7,7 @@ import {
   isPrivySignedOutError,
   NoNearWalletError,
   NotSignedInError,
-  toSigningError,
+  toSignPageFailure,
 } from '@/signing/errors';
 
 const withName = <T extends Error>(error: T, name: string) =>
@@ -45,7 +45,7 @@ describe('Privy signed-out codes', () => {
   });
 });
 
-describe('toSigningError() type', () => {
+describe('toSignPageFailure() type', () => {
   it.each([
     ['NotSignedInError', new NotSignedInError(), 'NotSignedInError'],
     ['NoNearWalletError', new NoNearWalletError(), 'NoNearWalletError'],
@@ -74,30 +74,30 @@ describe('toSigningError() type', () => {
     ['a thrown string', 'boom', 'Error'],
     ['a thrown null', null, 'Error'],
   ])('%s', (_, thrown, type) => {
-    expect(toSigningError(thrown).type).toBe(type);
+    expect(toSignPageFailure(thrown).type).toBe(type);
   });
 });
 
-describe('toSigningError() message', () => {
+describe('toSignPageFailure() message', () => {
   it.each([
     ['an Error', new NotSignedInError(), 'User is not signed in to Privy'],
     ['a thrown string', 'boom', 'boom'],
     ['a thrown null', null, 'null'],
     ['an empty message', new Error(''), 'Error'],
   ])('uses a readable message for %s', (_, thrown, message) => {
-    expect(toSigningError(thrown).message).toBe(message);
+    expect(toSignPageFailure(thrown).message).toBe(message);
   });
 });
 
-describe('toSigningError() payload', () => {
-  // The rules for each field are tested in signing-error.test.ts.
+describe('toSignPageFailure() payload', () => {
+  // The rules for each field are tested in sign-page-failure.test.ts.
   it('reads the transaction details attached to the thrown error', () => {
     const error = Object.assign(new Error('x'), {
       txHash: 'tx',
       blockHash: 'block',
       executedOutcomes: [],
     });
-    expect(toSigningError(error).payload).toEqual({
+    expect(toSignPageFailure(error).payload).toEqual({
       txHash: 'tx',
       blockHash: 'block',
       executedOutcomes: [],
@@ -105,6 +105,6 @@ describe('toSigningError() payload', () => {
   });
 
   it('omits payload when there are no transaction details', () => {
-    expect(toSigningError(new Error('x'))).not.toHaveProperty('payload');
+    expect(toSignPageFailure(new Error('x'))).not.toHaveProperty('payload');
   });
 });

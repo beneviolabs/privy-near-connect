@@ -4,13 +4,14 @@
  */
 import type { FinalExecutionOutcome } from '@near-js/types';
 
-import type { SignPageErrorType } from '@/signing-error';
+import type { SignPageFailureType } from '@/sign-page-failure';
 
 /**
  * Every `type` a wallet call can reject with. New types may be added in minor releases, so keep a
  * `default` branch when switching on it.
  *
- * - `NotSignedInError`: no Privy session on the sign page, or it expired. Log the user in, then retry.
+ * - `NotSignedInError`: the user isn't signed in to the wallet, or their session expired. The sign
+ *   page tells them, and signing in happens there, not in your app: handle it like a cancel.
  * - `NoNearWalletError`: signed in, but no NEAR wallet is linked.
  * - `TransactionTimeoutError`: the RPC stopped waiting. The transaction may still land: look up
  *   `payload.txHash` before retrying.
@@ -20,7 +21,7 @@ import type { SignPageErrorType } from '@/signing-error';
  * - `Error`: anything else, such as a failed transaction or a Privy error. Show `message`.
  */
 export type SigningFailureType =
-  SignPageErrorType | 'PopupBlockedError' | 'WindowClosedError' | 'ReadyTimeoutError';
+  SignPageFailureType | 'PopupBlockedError' | 'WindowClosedError' | 'ReadyTimeoutError';
 
 /** Transaction details of a failure. Every field is optional; new ones may be added. */
 export type SigningFailurePayload = {

@@ -1,5 +1,4 @@
-import type { SigningFailurePayload } from '@/errors';
-import type { SignPageErrorType } from '@/signing-error';
+import type { SignPageFailure } from '@/sign-page-failure';
 import type {
   SignInAndSignMessageParams,
   SignAndSendTransactionsParams,
@@ -63,13 +62,6 @@ export type SigningResult =
   | AccountWithSignedMessage[]
   | void;
 
-/** Error the sign page sends when signing fails. Built and re-checked by `parseSigningError`. */
-export type SigningError = {
-  type: SignPageErrorType;
-  message: string;
-  payload?: SigningFailurePayload;
-};
-
 /** Identifies all messages originating from this library. */
 export const CHANNEL_SOURCE = 'privy-near-connect' as const;
 
@@ -78,7 +70,7 @@ export type ChannelMsg = { source: typeof CHANNEL_SOURCE } & (
   | { type: 'READY' }
   | { type: 'SIGN_REQUEST'; payload: SigningPayload }
   | { type: 'RESULT'; result: SigningResult }
-  | { type: 'ERROR'; error: SigningError }
+  | { type: 'ERROR'; error: SignPageFailure }
 );
 
 /** Constructors for {@link ChannelMsg} variants. Each stamps `source` automatically. */
@@ -110,10 +102,10 @@ export const channelMsg = {
   }),
   /**
    * Builds an `ERROR` message.
-   * @param error - Structured signing error.
+   * @param error - What the sign page reports.
    * @returns An `ERROR` message.
    */
-  error: (error: SigningError): ChannelMsg => ({
+  error: (error: SignPageFailure): ChannelMsg => ({
     source: CHANNEL_SOURCE,
     type: 'ERROR',
     error,

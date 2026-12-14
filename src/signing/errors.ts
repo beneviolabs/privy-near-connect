@@ -1,7 +1,6 @@
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
 
-import { parseSigningError } from '@/signing-error';
-import type { SigningError } from '@/types';
+import { parseSignPageFailure, type SignPageFailure } from '@/sign-page-failure';
 
 /** Thrown when `sign` is called after the opener window is no longer available. */
 export class WindowOpenerClosedError extends Error {
@@ -51,7 +50,8 @@ export function isPrivySignedOutError(error: unknown): boolean {
 }
 
 /**
- * Converts anything thrown during signing into the error sent to the dApp.
+ * Converts anything thrown during signing into the `SignPageFailure` sent to the executor, which
+ * passes it on to the dApp.
  *
  * `type` is one of a few values a dApp can act on; every other failure is `Error`, and `message`
  * says what went wrong. Upstream names (near-api-js, Privy) are deliberately not forwarded: they
@@ -59,11 +59,11 @@ export function isPrivySignedOutError(error: unknown): boolean {
  * Transaction details attached by `AccountWithPrivySigner` go in `payload` so the dApp can check
  * what reached the chain.
  */
-export function toSigningError(thrown: unknown): SigningError {
+export function toSignPageFailure(thrown: unknown): SignPageFailure {
   const { name, message } = (thrown ?? {}) as { name?: unknown; message?: unknown };
   // Our own errors set `name` explicitly; near-api-js class names can be minified away.
   const type = thrown instanceof TransactionTimeoutError ? 'TransactionTimeoutError' : name;
-  return parseSigningError({
+  return parseSignPageFailure({
     type,
     message: typeof message === 'string' && message ? message : String(thrown),
     payload: thrown,

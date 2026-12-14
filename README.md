@@ -253,10 +253,9 @@ try {
 } catch (error) {
   if (!isSigningFailure(error)) throw error;
   switch (error.type) {
-    case 'NotSignedInError':
-      return showLogin();
-    case 'WindowClosedError':
-      return; // the user cancelled
+    case 'NotSignedInError': // not signed in to the wallet; the sign page already told them
+    case 'WindowClosedError': // the user closed the popup
+      return;
     case 'TransactionTimeoutError':
       return checkLater(error.payload?.txHash); // may still land: don't resend blindly
     default: // keep this: new types may be added in minor releases

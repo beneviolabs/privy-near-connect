@@ -18,7 +18,18 @@ import type { FinalExecutionOutcome } from '@near-js/types';
 import { channelMsg, CHANNEL_SOURCE } from '@/types';
 import type { ChannelMsg, SigningPayload } from '@/types';
 import { createLogger } from '@/log';
-import { parseSigningError, signingFailure } from '@/signing-error';
+import { parseSignPageFailure } from '@/sign-page-failure';
+import type { SigningFailure, SigningFailurePayload, SigningFailureType } from '@/errors';
+
+// What a wallet call rejects with: a plain object, because near-connect copies rejections out of
+// its sandbox with `postMessage`, which drops every custom field of an `Error`.
+function signingFailure(
+  type: SigningFailureType,
+  message: string,
+  payload?: SigningFailurePayload,
+): SigningFailure {
+  return { name: type, type, message, ...(payload && { payload }) };
+}
 
 const LOG_PREFIX = '[privy-near-connect-executor]';
 // How long to wait for the sign page to send READY after the popup opens.
@@ -87,7 +98,7 @@ function requestWallet<T>(
       } else if (msg.type === 'ERROR') {
         cleanup();
         // The sign page may run another version of this library, so its error is re-checked.
-        const { type, message, payload } = parseSigningError(msg.error);
+        const { type, message, payload } = parseSignPageFailure(msg.error);
         reject(signingFailure(type, message, payload));
       }
     };

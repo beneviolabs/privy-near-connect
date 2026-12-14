@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseSigningError } from '@/signing-error';
+import { parseSignPageFailure } from '@/sign-page-failure';
 
-describe('parseSigningError()', () => {
+describe('parseSignPageFailure()', () => {
   it('keeps a sign-page type, the message and valid transaction details', () => {
     expect(
-      parseSigningError({
+      parseSignPageFailure({
         type: 'TransactionTimeoutError',
         message: 'timed out',
         payload: { txHash: 'tx', blockHash: 'block', executedOutcomes: [], extra: 1 },
@@ -22,7 +22,7 @@ describe('parseSigningError()', () => {
     ['a type only the executor creates', 'PopupBlockedError'],
     ['a missing type', undefined],
   ])('reports Error for %s and keeps the payload', (_, type) => {
-    expect(parseSigningError({ type, message: 'x', payload: { txHash: 'tx' } })).toEqual({
+    expect(parseSignPageFailure({ type, message: 'x', payload: { txHash: 'tx' } })).toEqual({
       type: 'Error',
       message: 'x',
       payload: { txHash: 'tx' },
@@ -34,7 +34,7 @@ describe('parseSigningError()', () => {
     ['an empty message', { message: '' }],
     ['a non-object error', undefined],
   ])('uses a generic message for %s', (_, raw) => {
-    expect(parseSigningError(raw).message).toBe('Signing failed');
+    expect(parseSignPageFailure(raw).message).toBe('Signing failed');
   });
 
   it.each([
@@ -44,7 +44,7 @@ describe('parseSigningError()', () => {
     ['a blockHash without a txHash', { blockHash: 'block' }],
     ['a non-array executedOutcomes', { executedOutcomes: 'nope' }],
   ])('drops %s', (_, payload) => {
-    expect(parseSigningError({ type: 'Error', message: 'x', payload })).not.toHaveProperty(
+    expect(parseSignPageFailure({ type: 'Error', message: 'x', payload })).not.toHaveProperty(
       'payload',
     );
   });

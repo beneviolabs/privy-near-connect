@@ -1,23 +1,32 @@
-import type { SigningFailure, SigningFailureType } from '@/errors';
-import type { SigningError } from '@/types';
+import type { SigningFailurePayload } from '@/errors';
 
 // The only types a sign page may send, each the `name` of the error it stands for. The executor's
 // own types (popup blocked, window closed, ready timeout) are never valid on the wire.
-const SIGN_PAGE_ERROR_TYPES = [
+const SIGN_PAGE_FAILURE_TYPES = [
   'NotSignedInError',
   'NoNearWalletError',
   'TransactionTimeoutError',
   'Error',
 ] as const;
 
-export type SignPageErrorType = (typeof SIGN_PAGE_ERROR_TYPES)[number];
+export type SignPageFailureType = (typeof SIGN_PAGE_FAILURE_TYPES)[number];
 
 /**
- * Turns any value into a valid sign-page error. The sign page builds its error through this before
- * sending, and the executor runs it again on what arrives, because the sign page may run another
+ * What the sign page sends the executor when signing fails. The executor turns it into the
+ * `SigningFailure` the dApp receives.
+ */
+export type SignPageFailure = {
+  type: SignPageFailureType;
+  message: string;
+  payload?: SigningFailurePayload;
+};
+
+/**
+ * Turns any value into a valid `SignPageFailure`. The sign page builds its failure through this
+ * before sending, and the executor runs it again on what arrives, because the sign page may run another
  * version of this library. Each field is checked on its own, so an unknown `type` keeps its payload.
  */
-export function parseSigningError(raw: unknown): SigningError {
+export function parseSignPageFailure(raw: unknown): SignPageFailure {
   const { type, message, payload } = fields(raw);
   const details = fields(payload);
   const txHash = nonEmptyString(details.txHash);
@@ -25,31 +34,19 @@ export function parseSigningError(raw: unknown): SigningError {
   const blockHash = txHash && nonEmptyString(details.blockHash);
   const { executedOutcomes } = details;
 
-  const parsed: SigningError['payload'] = {
+  const parsed: SigningFailurePayload = {
     ...(txHash && { txHash }),
     ...(blockHash && { blockHash }),
     // Items are near-api-js outcomes from the sign page; only the array itself is checked.
     ...(Array.isArray(executedOutcomes) && { executedOutcomes }),
   };
   return {
-    type: (SIGN_PAGE_ERROR_TYPES as readonly unknown[]).includes(type)
-      ? (type as SignPageErrorType)
+    type: (SIGN_PAGE_FAILURE_TYPES as readonly unknown[]).includes(type)
+      ? (type as SignPageFailureType)
       : 'Error',
     message: nonEmptyString(message) ?? 'Signing failed',
     ...(Object.keys(parsed).length && { payload: parsed }),
   };
-}
-
-/**
- * Builds what a wallet call rejects with: a plain object, because near-connect copies rejections
- * out of its sandbox with `postMessage`, which drops every custom field of an `Error`.
- */
-export function signingFailure(
-  type: SigningFailureType,
-  message: string,
-  payload?: SigningError['payload'],
-): SigningFailure {
-  return { name: type, type, message, ...(payload && { payload }) };
 }
 
 function fields(value: unknown): Record<string, unknown> {

@@ -7,7 +7,7 @@ import {
   isPrivySignedOutError,
   NoNearWalletError,
   NotSignedInError,
-  toSigningError,
+  toSignPageFailure,
   UnsupportedSigningPayloadError,
   WindowOpenerClosedError,
 } from '@/signing/errors';
@@ -138,13 +138,13 @@ export function buildSignFn(
     } catch (error) {
       // Keep the batch's executed outcomes: they say what went through before the sign-out.
       // No txHash to keep: a sign-out fails the signing itself, so nothing was signed.
-      const signingError = isPrivySignedOutError(error)
+      const reportedError = isPrivySignedOutError(error)
         ? Object.assign(new NotSignedInError(), {
             executedOutcomes: (error as SigningFailurePayload).executedOutcomes,
           })
         : error;
-      postSigningError(target, signingError, logger);
-      throw signingError;
+      postSignPageFailure(target, reportedError, logger);
+      throw reportedError;
     } finally {
       window.close();
     }
@@ -155,15 +155,15 @@ export function buildSignFn(
 export function buildRejectFn(target: string, debug = false): (error: unknown) => void {
   const logger = createLogger(LOG_PREFIX, debug);
   return (error) => {
-    postSigningError(target, error, logger);
+    postSignPageFailure(target, error, logger);
     window.close();
   };
 }
 
-function postSigningError(target: string, error: unknown, logger: Logger) {
+function postSignPageFailure(target: string, error: unknown, logger: Logger) {
   if (!window.opener) return;
 
-  const errorMsg = channelMsg.error(toSigningError(error));
+  const errorMsg = channelMsg.error(toSignPageFailure(error));
 
   logger.debug('→ ERROR posted', errorMsg);
   window.opener.postMessage(errorMsg, target);
