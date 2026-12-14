@@ -9,6 +9,15 @@ import type { SignPageErrorType } from '@/signing-error';
 /**
  * Every `type` a wallet call can reject with. New types may be added in minor releases, so keep a
  * `default` branch when switching on it.
+ *
+ * - `NotSignedInError`: no Privy session on the sign page, or it expired. Log the user in, then retry.
+ * - `NoNearWalletError`: signed in, but no NEAR wallet is linked.
+ * - `TransactionTimeoutError`: the RPC stopped waiting. The transaction may still land: look up
+ *   `payload.txHash` before retrying.
+ * - `PopupBlockedError`: the browser blocked the sign popup. Retry from a click.
+ * - `WindowClosedError`: the user closed or cancelled the popup.
+ * - `ReadyTimeoutError`: the sign page never loaded.
+ * - `Error`: anything else, such as a failed transaction or a Privy error. Show `message`.
  */
 export type SigningFailureType =
   SignPageErrorType | 'PopupBlockedError' | 'WindowClosedError' | 'ReadyTimeoutError';

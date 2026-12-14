@@ -259,27 +259,9 @@ try {
 }
 ```
 
-| `type` | Meaning | Suggested handling |
-|---|---|---|
-| `NotSignedInError` | The visitor has no Privy session on the sign page, or it expired. `SignPagePlugin` shows a Close button that reports this. | Send the user through your Privy login, then retry. |
-| `NoNearWalletError` | The user is signed in but has no NEAR wallet linked. | Create or link a NEAR wallet. |
-| `PopupBlockedError` | The browser blocked the sign popup. | Ask the user to allow popups, then retry from a click. |
-| `WindowClosedError` | The user closed or cancelled the sign popup. | Treat as a rejection. |
-| `ReadyTimeoutError` | The sign page never loaded (network error, crash). | Check the sign page URL and console. |
-| `TransactionTimeoutError` | The RPC stopped waiting. **The transaction may still succeed.** | Don't blindly retry: look up `error.payload.txHash` first. |
-| `Error` | Anything else: a failed transaction, a Privy error, a cancelled MFA prompt. | Show `error.message`. |
+Every `type`, what it means, and when each `payload` field is present are documented on the types in [`src/errors.ts`](src/errors.ts), so your editor shows them too. The sign page's console has the original error when `debug` is on.
 
-`type` is always one of these values; new ones may be added in minor releases. Names from Privy or near-api-js are not forwarded, because they change between versions. `message` describes the failure, and the sign page's console has the original error when `debug` is on.
-
-`error.payload` holds transaction details, whatever the `type`. Every field is optional:
-
-| Field | When it's present |
-|---|---|
-| `txHash` | The failed transaction was signed. Present after a timeout, when it may still land. |
-| `blockHash` | The failed transaction executed. Missing after a timeout. |
-| `executedOutcomes` | A `signAndSendTransactions` failure once sending started, including `NotSignedInError`: the outcomes of the transactions that went through first, as a successful call returns them, or `[]` if the first one failed. Missing if the batch failed before sending anything (for example, the visitor was signed out from the start), and for single transactions and message signing. |
-
-`signAndSendTransactions` sends transactions one at a time, in array order, waiting for each to execute before sending the next. This matches how most NEAR wallets behave, though no NEP requires it. **A failure stops the rest of the batch.** On retry, drop the transactions listed in `error.payload.executedOutcomes`.
+`signAndSendTransactions` sends transactions one at a time, in order, and stops at the first failure. On retry, skip the ones in `error.payload.executedOutcomes`.
 
 Note: on the sign page itself, `privy.user.get()` *rejects* (it does not return `{ user: null }`) when nobody is signed in, with `error.code === 'missing_or_invalid_token'`. Treat that code as "show your login form"; let any other error surface.
 
