@@ -3,7 +3,7 @@ import type Privy from '@privy-io/js-sdk-core';
 import {
   MissingAllowedOriginsError,
   NoOpenerError,
-  TimeoutError,
+  SignRequestTimeoutError,
   WildcardOriginError,
 } from '@/sign-page.errors';
 import { buildRejectFn, buildSignFn } from '@/signing/signer';
@@ -11,8 +11,22 @@ import { channelMsg, CHANNEL_SOURCE } from '@/types';
 import type { ChannelMsg, SignPageOptions, SignPageSession, SigningPayload } from '@/types';
 import { createLogger, LOG_PREFIX, type Logger } from '@/log';
 
-export type { SignPageOptions, SignPageSession } from '@/types';
-export { isPrivySignedOutError } from '@/signing/errors';
+export type { SignPageOptions, SignPageSession, SigningPayload } from '@/types';
+export type { PrivyNearWallet } from '@/signing/signer';
+export type { RpcOptions } from '@/signing/account';
+export {
+  MissingAllowedOriginsError,
+  NoOpenerError,
+  SignRequestTimeoutError,
+  WildcardOriginError,
+} from '@/sign-page.errors';
+export {
+  isPrivySignedOutError,
+  NoNearWalletError,
+  NotSignedInError,
+  UnsupportedSigningPayloadError,
+  WindowOpenerClosedError,
+} from '@/signing/errors';
 
 const DEFAULT_SIGN_REQUEST_TIMEOUT_MS = 30_000;
 const READY_MESSAGE = channelMsg.ready();
@@ -141,7 +155,7 @@ function waitForOpenerSignRequest(
     const timeoutId = setTimeout(() => {
       cleanup();
       logger.debug('✗ SIGN_REQUEST timed out', { timeout });
-      reject(new TimeoutError(timeout));
+      reject(new SignRequestTimeoutError(timeout));
     }, timeout);
   });
 }
@@ -165,7 +179,7 @@ function abortReason(signal?: AbortSignal): unknown {
  * @throws {@link NoOpenerError} If `window.opener` is not available.
  * @throws {@link MissingAllowedOriginsError} If `allowedOrigins` was omitted.
  * @throws {@link WildcardOriginError} If `allowedOrigins` contains `'*'`.
- * @throws {@link TimeoutError} If no `SIGN_REQUEST` arrives before timeout.
+ * @throws {@link SignRequestTimeoutError} If no `SIGN_REQUEST` arrives before timeout.
  */
 export const initSigningPage = async (
   privy: Privy,

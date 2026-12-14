@@ -212,6 +212,26 @@ describe('signOut()', () => {
   });
 });
 
+describe('createProvider()', () => {
+  it('sends the configured headers with RPC requests', async () => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const fetch = vi.fn(async () => Response.json({ jsonrpc: '2.0', id: '1', result: {} }));
+    vi.stubGlobal('fetch', fetch);
+
+    await createProvider('testnet', {
+      url: 'https://rpc.example',
+      headers: { 'x-api-key': 'k' },
+    }).sendJsonRpc('status', {});
+
+    expect(fetch).toHaveBeenCalledWith(
+      'https://rpc.example',
+      expect.objectContaining({ headers: expect.objectContaining({ 'x-api-key': 'k' }) }),
+    );
+  });
+});
+
 describe('signAndSendTransaction()', () => {
   it('gets TransactionTimeoutError from the RPC’s real timeout response', async () => {
     // The tests below throw TransactionTimeoutError themselves; this pins how near-api-js produces it.

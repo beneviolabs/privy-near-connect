@@ -69,7 +69,7 @@ export function createProvider(
   const resolvedNetwork = network ?? 'mainnet';
   const url = rpcOptions?.url ?? NEAR_RPC_URLS[resolvedNetwork];
   logger?.debug('Creating JsonRpcProvider', { network: resolvedNetwork, url });
-  return new JsonRpcProvider({ url });
+  return new JsonRpcProvider({ url, headers: rpcOptions?.headers });
 }
 
 /**

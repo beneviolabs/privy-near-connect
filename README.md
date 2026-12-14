@@ -15,7 +15,7 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
 
 1. Install `@peerfolio/privy-near-connect` NPM package into your project
   ```bash
-  npm install @peerfolio/privy-near-connect
+  npm install @peerfolio/privy-near-connect @privy-io/js-sdk-core
   ```
 
 2. Setup Privy per [their docs](https://docs.privy.io/recipes/core-js#prerequisites) to obtain your Privy App ID, and optionally a Client ID.
