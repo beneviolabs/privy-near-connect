@@ -104,21 +104,27 @@ describe('SignPagePlugin signed-out handling', () => {
     expect(reject.mock.calls[0]![0]).toBeInstanceOf(NotSignedInError);
   });
 
-  it('keeps the approval screen when the account lookup fails for another reason', async () => {
+  it('shows the error instead of the approval screen when Privy fails for another reason', async () => {
     await render(rejecting({ code: 'too_many_requests' }));
 
-    expect(approveButton()).toBeDefined();
-    expect(text()).not.toContain(NOT_SIGNED_IN);
+    expect(text()).toContain('privy failed');
+    expect(approveButton()).toBeUndefined();
   });
 
-  it('does not look the user up when a wallet is passed in', async () => {
-    const privy = rejecting({ code: 'missing_or_invalid_token' });
+  it('still checks the session when a wallet is passed in', async () => {
     const wallet = { id: 'wallet-id', address: WALLET_ADDRESS } as PrivyNearWallet;
 
-    await render(privy, { ...OPTIONS, wallet });
+    await render(rejecting({ code: 'missing_or_invalid_token' }), { ...OPTIONS, wallet });
 
-    expect(privy.user.get).not.toHaveBeenCalled();
-    expect(approveButton()).toBeDefined();
+    expect(text()).toContain(NOT_SIGNED_IN);
+    expect(approveButton()).toBeUndefined();
+  });
+
+  it('waits for the sign-in check before showing the approval screen', async () => {
+    await render(privyWhere(() => new Promise(() => undefined)));
+
+    expect(text()).toContain('Waiting for signing request');
+    expect(approveButton()).toBeUndefined();
   });
 
   it('shows the not-signed-in message when signing fails because the session expired', async () => {

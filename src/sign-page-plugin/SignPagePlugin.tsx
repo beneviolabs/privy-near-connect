@@ -7,7 +7,7 @@ import { initSigningPage } from '@/sign-page';
 import type { SignPageOptions, SignPageSession } from '@/types';
 import { ApprovalScreen } from '@/sign-page-plugin/ApprovalScreen';
 import { ActionButton } from '@/sign-page-plugin/components';
-import { isPrivyNearWallet, type PrivyNearWallet } from '@/signing/signer';
+import { isPrivyNearWallet } from '@/signing/signer';
 import { isPrivySignedOutError, NotSignedInError } from '@/signing/errors';
 
 /** Visual configuration for the sign-page theme and outer shell. */
@@ -68,7 +68,6 @@ export function SignPagePlugin(props: SignPageProps) {
   const panelBackground = theme?.panelBackground ?? 'solid';
   const [status, setStatus] = useState<Status>({ kind: 'waiting' });
   const [currentAccountId, setCurrentAccountId] = useState<string>();
-  const [signedOut, setSignedOut] = useState(false);
 
   // Initialize once on mount and abort on unmount. `privy`/`options` are captured from the
   // first render; consumers pass `options` as a fresh object literal each render, so listing
@@ -77,17 +76,19 @@ export function SignPagePlugin(props: SignPageProps) {
     const controller = new AbortController();
     const { signal } = controller;
 
-    resolveCurrentAccountId(privy, options.wallet)
-      .then((accountId) => {
-        if (!signal.aborted) setCurrentAccountId(accountId);
-      })
-      .catch((e: unknown) => {
-        if (!signal.aborted && isPrivySignedOutError(e)) setSignedOut(true);
-      });
-
-    initSigningPage(privy, { ...options, signal })
-      .then((session) => {
-        if (!signal.aborted) setStatus({ kind: 'ready', session });
+    // Wait for both the request and the sign-in check, so the approval screen never shows
+    // before we know whether the visitor is signed in.
+    Promise.all([initSigningPage(privy, { ...options, signal }), getSignedInUser(privy)])
+      .then(([session, user]) => {
+        if (signal.aborted) return;
+        if (!user) {
+          setStatus({ kind: 'signedOut', session });
+          return;
+        }
+        setCurrentAccountId(
+          options.wallet?.address ?? user.linked_accounts.find(isPrivyNearWallet)?.address,
+        );
+        setStatus({ kind: 'ready', session });
       })
       .catch((e: Error) => {
         if (!signal.aborted) setStatus({ kind: 'error', message: e.message });
@@ -114,9 +115,6 @@ export function SignPagePlugin(props: SignPageProps) {
   };
 
   const rootClass = theme?.className ? `pnc-root ${theme.className}` : 'pnc-root';
-  // A signed-out visitor sees the not-signed-in screen in place of the approval screen.
-  const shownStatus: Status =
-    signedOut && status.kind === 'ready' ? { kind: 'signedOut', session: status.session } : status;
 
   return (
     <Theme
@@ -131,7 +129,7 @@ export function SignPagePlugin(props: SignPageProps) {
     >
       <div className="pnc-page">
         <div className="pnc-card">
-          {renderBody(shownStatus, currentAccountId, handleApprove, handleCancel)}
+          {renderBody(status, currentAccountId, handleApprove, handleCancel)}
         </div>
       </div>
     </Theme>
@@ -191,13 +189,12 @@ function renderBody(
   );
 }
 
-async function resolveCurrentAccountId(
-  privy: Privy,
-  wallet?: PrivyNearWallet,
-): Promise<string | undefined> {
-  if (wallet?.address) return wallet.address;
-
-  const { user } = await privy.user.get();
-  const linkedWallet = user.linked_accounts.find(isPrivyNearWallet);
-  return linkedWallet?.address;
+/** The visitor's Privy user, or `null` when signed out. Privy throws for a signed-out visitor. */
+async function getSignedInUser(privy: Privy) {
+  try {
+    return (await privy.user.get()).user;
+  } catch (e) {
+    if (isPrivySignedOutError(e)) return null;
+    throw e;
+  }
 }
