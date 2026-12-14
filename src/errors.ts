@@ -1,10 +1,15 @@
 /**
- * Types for what a wallet call rejects with. This entry has no side effects, so dApps can import
- * it (unlike `./executor`, which registers the wallet when loaded).
+ * Public: what a wallet call rejects with, and the only failure shape dApps see.
+ *
+ *   sign page ──SignPageFailure──▶ executor ──SigningFailure──▶ dApp
+ *              (internal)                    (public)
+ *
+ * The executor builds a `SigningFailure` from the sign page's internal `SignPageFailure`
+ * (`src/sign-page-failure.ts`), or from its own failures (popup blocked, window closed, ready
+ * timeout). This entry has no side effects, so dApps can import it (unlike `./executor`, which
+ * registers the wallet when loaded).
  */
 import type { FinalExecutionOutcome } from '@near-js/types';
-
-import type { SignPageFailureType } from '@/sign-page-failure';
 
 /**
  * Every `type` a wallet call can reject with. New types may be added in minor releases, so keep a
@@ -21,7 +26,13 @@ import type { SignPageFailureType } from '@/sign-page-failure';
  * - `Error`: anything else, such as a failed transaction or a Privy error. Show `message`.
  */
 export type SigningFailureType =
-  SignPageFailureType | 'PopupBlockedError' | 'WindowClosedError' | 'ReadyTimeoutError';
+  | 'NotSignedInError'
+  | 'NoNearWalletError'
+  | 'TransactionTimeoutError'
+  | 'PopupBlockedError'
+  | 'WindowClosedError'
+  | 'ReadyTimeoutError'
+  | 'Error';
 
 /** Transaction details of a failure. Every field is optional; new ones may be added. */
 export type SigningFailurePayload = {

@@ -377,7 +377,7 @@ describe('buildSignFn()', () => {
       NotSignedInError,
     );
     expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.error({ type: 'NotSignedInError', message: 'User is not signed in to Privy' }),
+      channelMsg.error({ type: 'NotSignedInError', message: new NotSignedInError().message }),
       TEST_TARGET,
     );
   });
@@ -423,7 +423,7 @@ describe('buildSignFn()', () => {
     expect(opener.postMessage).toHaveBeenCalledWith(
       channelMsg.error({
         type: 'NotSignedInError',
-        message: 'User is not signed in to Privy',
+        message: new NotSignedInError().message,
         payload: { executedOutcomes: [TEST_TX_RESULT] },
       }),
       TEST_TARGET,
@@ -465,7 +465,7 @@ describe('buildRejectFn()', () => {
     buildRejectFn(TEST_TARGET)(new NotSignedInError());
 
     expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.error({ type: 'NotSignedInError', message: 'User is not signed in to Privy' }),
+      channelMsg.error({ type: 'NotSignedInError', message: new NotSignedInError().message }),
       TEST_TARGET,
     );
     expect(window.close).toHaveBeenCalled();

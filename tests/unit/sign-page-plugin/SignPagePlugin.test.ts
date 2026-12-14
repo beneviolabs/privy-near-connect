@@ -14,7 +14,7 @@ vi.mock('@/sign-page', () => ({ initSigningPage: vi.fn() }));
 
 const WALLET_ADDRESS = '718c0ad670786cc74ed01f50c063361531b42417f78d04f691b9c8e21923c5d8';
 const OPTIONS: SignPageOptions = { allowedOrigins: ['https://app.example.com'] };
-const NOT_SIGNED_IN = 'User is not signed in to Privy';
+const NOT_SIGNED_IN = new NotSignedInError().message;
 
 let container: HTMLDivElement;
 let root: Root;

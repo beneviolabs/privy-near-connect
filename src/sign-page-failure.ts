@@ -1,13 +1,23 @@
-import type { SigningFailurePayload } from '@/errors';
+/**
+ * Internal: what the sign page sends the executor when signing fails. No public entry exports it,
+ * so apps never see this shape.
+ *
+ *   sign page ──SignPageFailure──▶ executor ──SigningFailure──▶ dApp
+ *              (internal)                    (public)
+ *
+ * The executor checks it again with `parseSignPageFailure` and turns it into the public
+ * `SigningFailure` (`src/errors.ts`). Bundled into the executor, so keep its imports light.
+ */
+import type { SigningFailure, SigningFailurePayload, SigningFailureType } from '@/errors';
 
-// The only types a sign page may send, each the `name` of the error it stands for. The executor's
+// The public types a sign page may send, each the `name` of the error it stands for. The executor's
 // own types (popup blocked, window closed, ready timeout) are never valid on the wire.
 const SIGN_PAGE_FAILURE_TYPES = [
   'NotSignedInError',
   'NoNearWalletError',
   'TransactionTimeoutError',
   'Error',
-] as const;
+] as const satisfies readonly SigningFailureType[];
 
 export type SignPageFailureType = (typeof SIGN_PAGE_FAILURE_TYPES)[number];
 
@@ -15,11 +25,7 @@ export type SignPageFailureType = (typeof SIGN_PAGE_FAILURE_TYPES)[number];
  * What the sign page sends the executor when signing fails. The executor turns it into the
  * `SigningFailure` the dApp receives.
  */
-export type SignPageFailure = {
-  type: SignPageFailureType;
-  message: string;
-  payload?: SigningFailurePayload;
-};
+export type SignPageFailure = Omit<SigningFailure, 'name' | 'type'> & { type: SignPageFailureType };
 
 /**
  * Turns any value into a valid `SignPageFailure`. The sign page builds its failure through this

@@ -1,6 +1,10 @@
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
 
-import { parseSignPageFailure, type SignPageFailure } from '@/sign-page-failure';
+import {
+  parseSignPageFailure,
+  type SignPageFailure,
+  type SignPageFailureType,
+} from '@/sign-page-failure';
 
 /** Thrown when `sign` is called after the opener window is no longer available. */
 export class WindowOpenerClosedError extends Error {
@@ -10,11 +14,14 @@ export class WindowOpenerClosedError extends Error {
   }
 }
 
+// Errors whose `name` the dApp receives as `type` set it with `satisfies SignPageFailureType`, so
+// renaming one without updating the list in `@/sign-page-failure` fails to compile.
+
 /** Thrown when the current Privy user has no linked NEAR wallet available for signing. */
 export class NoNearWalletError extends Error {
   constructor() {
     super('No linked Privy NEAR wallet found for this user');
-    this.name = 'NoNearWalletError';
+    this.name = 'NoNearWalletError' satisfies SignPageFailureType;
   }
 }
 
@@ -32,7 +39,7 @@ export class UnsupportedSigningPayloadError extends Error {
 export class NotSignedInError extends Error {
   constructor() {
     super('User is not signed in to Privy');
-    this.name = 'NotSignedInError';
+    this.name = 'NotSignedInError' satisfies SignPageFailureType;
   }
 }
 
@@ -62,7 +69,10 @@ export function isPrivySignedOutError(error: unknown): boolean {
 export function toSignPageFailure(thrown: unknown): SignPageFailure {
   const { name, message } = (thrown ?? {}) as { name?: unknown; message?: unknown };
   // Our own errors set `name` explicitly; near-api-js class names can be minified away.
-  const type = thrown instanceof TransactionTimeoutError ? 'TransactionTimeoutError' : name;
+  const type =
+    thrown instanceof TransactionTimeoutError
+      ? ('TransactionTimeoutError' satisfies SignPageFailureType)
+      : name;
   return parseSignPageFailure({
     type,
     message: typeof message === 'string' && message ? message : String(thrown),
