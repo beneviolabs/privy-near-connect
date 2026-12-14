@@ -12,6 +12,7 @@ import type { ChannelMsg, SignPageOptions, SignPageSession, SigningPayload } fro
 import { createLogger, LOG_PREFIX, type Logger } from '@/log';
 
 export type { SignPageOptions, SignPageSession } from '@/types';
+export { isPrivySignedOutError } from '@/signing/errors';
 
 const DEFAULT_SIGN_REQUEST_TIMEOUT_MS = 30_000;
 const READY_MESSAGE = channelMsg.ready();

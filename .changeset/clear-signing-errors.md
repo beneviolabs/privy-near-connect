@@ -19,6 +19,7 @@ Give dApps stable error types and the transaction details they need after a fail
 - `type` is one of `NotSignedInError`, `NoNearWalletError`, `TransactionTimeoutError`, `PopupBlockedError`, `WindowClosedError`, `ReadyTimeoutError` or `Error`. Everything else, including Privy and near-api-js errors, is `Error`, with the details in `message`. New types may be added in minor releases, so keep a `default` branch.
 - `payload` carries `txHash` (once signed, timeouts included), `blockHash` (only if it executed) and, once a batch has started sending, `executedOutcomes`. If it is missing, nothing in the batch went through.
 - A signed-out or expired Privy session reports `NotSignedInError` instead of "No tokens found in storage", and keeps `executedOutcomes` if it happens mid-batch. `SignPagePlugin` shows a not-signed-in message with a Close button that reports it to the dApp.
+- `@peerfolio/privy-near-connect/sign-page` exports `isPrivySignedOutError(error)`, for custom sign pages that check the Privy session themselves. Privy's `user.get()` throws for a signed-out visitor instead of returning no user.
 - The executor re-checks every error the sign page sends, so an older sign page can't pass it an unknown `type` or malformed details.
 
 **Upgrading**

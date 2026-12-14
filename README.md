@@ -130,7 +130,13 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
   export default function SignPage() {
     const [ready, setReady] = useState(false);
 
-    // Recommended: Optionally check here that user is authed to Privy
+    // Recommended: check the visitor is signed in to Privy before showing the approval.
+    // Privy throws for a signed-out visitor rather than returning no user, so catch it:
+    //   import { isPrivySignedOutError } from '@peerfolio/privy-near-connect/sign-page';
+    //   const user = await privyClient.user.get().then(({ user }) => user, (e) => {
+    //     if (isPrivySignedOutError(e)) return null; // show your login
+    //     throw e;
+    //   });
     const privyClient = new Privy({
       appId: PRIVY_APP_ID,
       clientId: PRIVY_APP_CLIENT_ID || undefined,
