@@ -269,8 +269,6 @@ Every `type`, what it means, and when each `payload` field is present are docume
 
 `signAndSendTransactions` sends transactions one at a time, in order, and stops at the first failure. On retry, skip the ones in `error.payload.executedOutcomes`.
 
-Note: on the sign page itself, `privy.user.get()` *rejects* (it does not return `{ user: null }`) when nobody is signed in, with `error.code === 'missing_or_invalid_token'`. Treat that code as "show your login form"; let any other error surface.
-
 ## Architecture
 
 ### Message flow

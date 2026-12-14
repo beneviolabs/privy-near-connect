@@ -165,6 +165,6 @@ function postSignPageFailure(target: string, error: unknown, logger: Logger) {
 
   const errorMsg = channelMsg.error(toSignPageFailure(error));
 
-  logger.debug('→ ERROR posted', errorMsg);
+  logger.debug('→ ERROR posted', errorMsg, 'from', error);
   window.opener.postMessage(errorMsg, target);
 }

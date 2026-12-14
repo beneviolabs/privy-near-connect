@@ -8,7 +8,7 @@ import type { SignPageOptions, SignPageSession } from '@/types';
 import { ApprovalScreen } from '@/sign-page-plugin/ApprovalScreen';
 import { ActionButton } from '@/sign-page-plugin/components';
 import { isPrivyNearWallet } from '@/signing/signer';
-import { isPrivySignedOutError, NotSignedInError } from '@/signing/errors';
+import { isPrivySignedOutError, NoNearWalletError, NotSignedInError } from '@/signing/errors';
 
 /** Visual configuration for the sign-page theme and outer shell. */
 export type SignPageTheme = Omit<
@@ -36,8 +36,9 @@ type Status =
   | { kind: 'ready'; session: SignPageSession }
   | { kind: 'signing'; session: SignPageSession }
   // The request arrived but can't be signed; Close reports `error` to the dApp.
-  | { kind: 'failed'; session: SignPageSession; error: Error }
-  | { kind: 'error'; message: string };
+  | { kind: 'reportable'; session: SignPageSession; error: Error }
+  // Nothing left to report through: no request arrived, or signing already reported its error.
+  | { kind: 'unreportable'; message: string };
 
 /**
  * Drop-in React component that renders the signing page UI and drives the
@@ -83,16 +84,20 @@ export function SignPagePlugin(props: SignPageProps) {
       .then(([session, user]) => {
         if (signal.aborted) return;
         if (user instanceof Error) {
-          setStatus({ kind: 'failed', session, error: user });
+          setStatus({ kind: 'reportable', session, error: user });
           return;
         }
-        setCurrentAccountId(
-          options.wallet?.address ?? user.linked_accounts.find(isPrivyNearWallet)?.address,
-        );
+        const accountId =
+          options.wallet?.address ?? user.linked_accounts.find(isPrivyNearWallet)?.address;
+        if (!accountId) {
+          setStatus({ kind: 'reportable', session, error: new NoNearWalletError() });
+          return;
+        }
+        setCurrentAccountId(accountId);
         setStatus({ kind: 'ready', session });
       })
       .catch((e: Error) => {
-        if (!signal.aborted) setStatus({ kind: 'error', message: e.message });
+        if (!signal.aborted) setStatus({ kind: 'unreportable', message: e.message });
       });
 
     return () => controller.abort();
@@ -103,7 +108,7 @@ export function SignPagePlugin(props: SignPageProps) {
     const session = status.session;
     setStatus({ kind: 'signing', session });
     session.sign().catch((e: Error) => {
-      setStatus({ kind: 'error', message: e.message });
+      setStatus({ kind: 'unreportable', message: e.message });
     });
   };
 
@@ -147,13 +152,13 @@ function renderBody(
     return (
       <Flex align="center" justify="center" p="5" flexGrow="1">
         <Text size="2" color="gray">
-          Waiting for signing request…
+          Loading…
         </Text>
       </Flex>
     );
   }
 
-  if (status.kind === 'error') {
+  if (status.kind === 'unreportable') {
     return (
       <Flex p="4" flexGrow="1" align="center">
         <Callout.Root color="red" variant="soft" size="1" style={{ width: '100%' }}>
@@ -164,7 +169,7 @@ function renderBody(
   }
 
   const { session } = status;
-  if (status.kind === 'failed') {
+  if (status.kind === 'reportable') {
     const { error } = status;
     return (
       <Flex p="4" flexGrow="1" direction="column" justify="center" gap="3">
