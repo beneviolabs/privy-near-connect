@@ -23,6 +23,8 @@ Give dApps stable error types and the transaction details they need after a fail
 - `@peerfolio/privy-near-connect/sign-page` exports `isPrivySignedOutError(error)`, for custom sign pages that check the Privy session themselves. Privy's `user.get()` throws for a signed-out visitor instead of returning no user.
 - `@peerfolio/privy-near-connect/sign-page` exports the errors `initSigningPage` and `session.sign()` throw, so you can check for them with `instanceof`: `NoOpenerError`, `MissingAllowedOriginsError`, `WildcardOriginError`, `SignRequestTimeoutError` (the dApp's request didn't arrive in time), `NotSignedInError`, `NoNearWalletError`, `UnsupportedSigningPayloadError` and `WindowOpenerClosedError`. It also exports the `PrivyNearWallet`, `RpcOptions` and `SigningPayload` types used by `SignPageOptions`.
 - `rpcOptions.headers` is now sent with RPC requests. It was documented but ignored, so headers such as an RPC API key never reached the RPC.
+- Smaller install: the package no longer depends on `viem` or `@near-js/crypto`. It uses what `near-api-js` and `@scure/base` already provide.
+- The sign page no longer shows up without styles in webpack and Next.js apps. The package said it had no side effects, so these bundlers dropped `import '@peerfolio/privy-near-connect/sign-page-plugin/theme.css'`. CSS files are now marked as having side effects, so the import is kept.
 - The executor re-checks every error the sign page sends, so an older sign page can't pass it an unknown `type` or malformed details.
 
 **Upgrading**
