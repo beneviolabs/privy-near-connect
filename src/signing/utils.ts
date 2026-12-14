@@ -1,6 +1,5 @@
-import { PublicKey } from '@near-js/crypto';
 import { base58 } from '@scure/base';
-import { actions, PublicKey as NearPublicKey } from 'near-api-js';
+import { actions, PublicKey } from 'near-api-js';
 import type { Action } from 'near-api-js';
 import type { SignAndSendTransactionParams } from '@hot-labs/near-connect';
 
@@ -55,10 +54,10 @@ export function toNearAction(action: ActionItem): Action {
     case 'Stake':
       return actions.stake(
         BigInt(action.params.stake),
-        NearPublicKey.fromString(action.params.publicKey),
+        PublicKey.fromString(action.params.publicKey),
       );
     case 'AddKey': {
-      const pk = NearPublicKey.fromString(action.params.publicKey);
+      const pk = PublicKey.fromString(action.params.publicKey);
       const { permission } = action.params.accessKey;
       if (permission === 'FullAccess') return actions.addFullAccessKey(pk);
       return actions.addFunctionCallAccessKey(
@@ -69,7 +68,7 @@ export function toNearAction(action: ActionItem): Action {
       );
     }
     case 'DeleteKey':
-      return actions.deleteKey(NearPublicKey.fromString(action.params.publicKey));
+      return actions.deleteKey(PublicKey.fromString(action.params.publicKey));
     case 'DeleteAccount':
       return actions.deleteAccount(action.params.beneficiaryId);
     case 'UseGlobalContract': {

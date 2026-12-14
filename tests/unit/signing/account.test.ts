@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { rawSign } from '@privy-io/js-sdk-core';
 import type Privy from '@privy-io/js-sdk-core';
 import type { SignInAndSignMessageParams, SignMessageParams } from '@hot-labs/near-connect';
-import { KeyPairEd25519, keyToImplicitAddress } from '@near-js/crypto';
-import { Account, Signer } from 'near-api-js';
+import { Account, KeyPairEd25519, Signer, keyToImplicitAddress } from 'near-api-js';
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
 import { base58 } from '@scure/base';
 
