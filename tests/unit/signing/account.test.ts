@@ -4,7 +4,7 @@ import { rawSign } from '@privy-io/js-sdk-core';
 import type Privy from '@privy-io/js-sdk-core';
 import type { SignInAndSignMessageParams, SignMessageParams } from '@hot-labs/near-connect';
 import { Account, KeyPairEd25519, Signer, keyToImplicitAddress } from 'near-api-js';
-import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
+import { InvalidNonceError, TransactionTimeoutError } from 'near-api-js/rpc-errors';
 import { base58 } from '@scure/base';
 
 import {
@@ -263,6 +263,23 @@ describe('signAndSendTransaction()', () => {
     } as never);
     await account.privySigner.signTransaction({} as never);
   }
+
+  it('stops retrying a nonce error that never clears', async () => {
+    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
+    vi.spyOn(account, 'createSignedTransaction').mockResolvedValue({
+      transaction: { publicKey: {}, nonceIndex: 0 },
+    } as never);
+    vi.spyOn(
+      (account as unknown as { nonceManager: { invalidate: () => Promise<void> } }).nonceManager,
+      'invalidate',
+    ).mockResolvedValue(undefined as never);
+    const send = vi
+      .spyOn(account.provider, 'sendTransactionUntil')
+      .mockRejectedValue(Object.create(InvalidNonceError.prototype));
+
+    await expect(account.signAndSendTransaction(TX)).rejects.toBeInstanceOf(InvalidNonceError);
+    expect(send).toHaveBeenCalledTimes(11); // the first try plus near-api-js's 10 retries
+  });
 
   it('attaches the signed transaction hash when sending times out', async () => {
     const account = new AccountWithPrivySigner(makeConfig(), createProvider());
