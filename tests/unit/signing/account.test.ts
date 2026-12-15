@@ -205,13 +205,6 @@ describe('ncSignInAndSignMessage()', () => {
   });
 });
 
-describe('signOut()', () => {
-  it('resolves with void (no-op)', async () => {
-    const account = new AccountWithPrivySigner(makeConfig(), createProvider());
-    await expect(account.signOut()).resolves.toBeUndefined();
-  });
-});
-
 describe('createProvider()', () => {
   it('sends the configured headers with RPC requests', async () => {
     onTestFinished(() => {

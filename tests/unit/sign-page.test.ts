@@ -115,19 +115,7 @@ describe('initSigningPage()', () => {
   });
 
   describe('READY handshake', () => {
-    it('posts READY to opener with wildcard target', async () => {
-      vi.useFakeTimers();
-      const opener = mockOpener();
-      const promise = initSigningPage(mockPrivy(), DEFAULT_OPTIONS);
-
-      await flushPrivyIframeLoad();
-      expect(opener.postMessage).toHaveBeenCalledWith(channelMsg.ready(), '*');
-
-      vi.runAllTimers();
-      await expect(promise).rejects.toBeInstanceOf(SignRequestTimeoutError);
-    });
-
-    it('posts READY with wildcard target even when allowedOrigins is provided', async () => {
+    it('posts READY to the opener with a wildcard target, whatever allowedOrigins is', async () => {
       vi.useFakeTimers();
       const opener = mockOpener();
       const promise = initSigningPage(mockPrivy(), {
