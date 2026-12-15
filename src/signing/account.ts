@@ -1,5 +1,4 @@
 import { rawSign } from '@privy-io/js-sdk-core';
-import { toHex } from 'viem';
 import type Privy from '@privy-io/js-sdk-core';
 import type {
   SignInAndSignMessageParams,
@@ -19,7 +18,7 @@ import type {
 import type { SignedMessage as NearApiSignedMessage } from 'near-api-js';
 import { Account, JsonRpcProvider, PublicKey, Signer, encodeSignedDelegate } from 'near-api-js';
 import { signMessage as signNep413Message } from 'near-api-js/nep413';
-import { base58, base64 } from '@scure/base';
+import { base58, base64, hex } from '@scure/base';
 
 import type { SigningFailurePayload } from '@/errors';
 import type { Logger } from '@/log';
@@ -112,7 +111,7 @@ export class PrivySigner extends Signer {
   }
 
   protected async signBytes(bytes: Uint8Array): Promise<Uint8Array> {
-    return this.signHash(toHex(bytes));
+    return this.signHash(`0x${hex.encode(bytes)}`);
   }
 
   /**

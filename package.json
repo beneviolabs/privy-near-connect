@@ -88,8 +88,7 @@
     "@near-js/crypto": "^2.5.1",
     "@near-js/types": "^2.5.1",
     "@scure/base": "^2.0.0",
-    "near-api-js": "^7.2.0",
-    "viem": "^2.47.6"
+    "near-api-js": "^7.2.0"
   },
   "peerDependencies": {
     "@privy-io/js-sdk-core": ">=0.60.0 <1.0.0",
@@ -115,8 +114,5 @@
     "react-dom": {
       "optional": true
     }
-  },
-  "overrides": {
-    "viem": "^2.47.6"
   }
 }
