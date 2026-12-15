@@ -185,17 +185,6 @@ describe('buildSignFn()', () => {
     vi.clearAllMocks();
   });
 
-  it('posts RESULT and closes the window after signing', async () => {
-    const opener = mockOpener();
-    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_PAYLOAD, TEST_WALLET);
-
-    await sign();
-
-    expect(mockAccountInstance.ncSignMessage).toHaveBeenCalledWith(TEST_PAYLOAD);
-    expect(opener.postMessage).toHaveBeenCalledWith(channelMsg.result(TEST_RESULT), TEST_TARGET);
-    expect(window.close).toHaveBeenCalled();
-  });
-
   it('does not log linked accounts or results by default', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_PAYLOAD);
@@ -246,87 +235,40 @@ describe('buildSignFn()', () => {
     await expect(sign()).rejects.toBeInstanceOf(UnsupportedSigningPayloadError);
   });
 
-  it('routes a transaction payload to account.signAndSendTransaction and posts RESULT', async () => {
-    const opener = mockOpener();
-    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_TX_PAYLOAD, TEST_WALLET);
-
-    await sign();
-
-    expect(mockAccountInstance.signAndSendTransaction).toHaveBeenCalled();
-    expect(opener.postMessage).toHaveBeenCalledWith(channelMsg.result(TEST_TX_RESULT), TEST_TARGET);
-    expect(window.close).toHaveBeenCalled();
-  });
-
-  it('routes signIn payload to account.ncSignIn and posts RESULT', async () => {
-    const opener = mockOpener();
-    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_SIGN_IN_PAYLOAD, TEST_WALLET);
-
-    await sign();
-
-    expect(mockAccountInstance.ncSignIn).toHaveBeenCalledWith(TEST_SIGN_IN_PAYLOAD);
-    expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.result(TEST_ACCOUNTS_RESULT),
-      TEST_TARGET,
-    );
-    expect(window.close).toHaveBeenCalled();
-  });
-
-  it('routes signInAndSignMessage payload to account.ncSignInAndSignMessage and posts RESULT', async () => {
-    const opener = mockOpener();
-    const sign = buildSignFn(
-      TEST_TARGET,
-      mockPrivy(),
+  it.each([
+    ['signMessage', 'ncSignMessage', TEST_PAYLOAD, TEST_RESULT],
+    ['signAndSendTransaction', 'signAndSendTransaction', TEST_TX_PAYLOAD, TEST_TX_RESULT],
+    ['signAndSendTransactions', 'signAndSendTransactions', TEST_BATCH_PAYLOAD, TEST_TX_RESULTS],
+    ['signIn', 'ncSignIn', TEST_SIGN_IN_PAYLOAD, TEST_ACCOUNTS_RESULT],
+    [
+      'signInAndSignMessage',
+      'ncSignInAndSignMessage',
       TEST_SIGN_IN_AND_SIGN_MESSAGE_PAYLOAD,
-      TEST_WALLET,
-    );
+      TEST_SIGN_IN_AND_SIGN_MESSAGE_RESULT,
+    ],
+    ['signDelegateActions', 'ncSignDelegateActions', TEST_DELEGATE_PAYLOAD, TEST_DELEGATE_RESULT],
+  ] as const)(
+    'routes a %s payload to account.%s, posts RESULT and closes the window',
+    async (_, method, payload, result) => {
+      const opener = mockOpener();
+      const sign = buildSignFn(TEST_TARGET, mockPrivy(), payload, TEST_WALLET);
 
-    await sign();
+      await sign();
 
-    expect(mockAccountInstance.ncSignInAndSignMessage).toHaveBeenCalledWith(
-      TEST_SIGN_IN_AND_SIGN_MESSAGE_PAYLOAD,
-    );
-    expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.result(TEST_SIGN_IN_AND_SIGN_MESSAGE_RESULT),
-      TEST_TARGET,
-    );
-    expect(window.close).toHaveBeenCalled();
-  });
-
-  it('routes batch transaction payloads to sequential account signing', async () => {
-    const opener = mockOpener();
-    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_BATCH_PAYLOAD, TEST_WALLET);
-
-    await sign();
-
-    expect(mockAccountInstance.signAndSendTransactions).toHaveBeenCalledTimes(1);
-    expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.result(TEST_TX_RESULTS),
-      TEST_TARGET,
-    );
-  });
-
-  it('routes signDelegateActions payload to account.ncSignDelegateActions and posts RESULT', async () => {
-    const opener = mockOpener();
-    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_DELEGATE_PAYLOAD, TEST_WALLET);
-
-    await sign();
-
-    expect(mockAccountInstance.ncSignDelegateActions).toHaveBeenCalledWith(TEST_DELEGATE_PAYLOAD);
-    expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.result(TEST_DELEGATE_RESULT),
-      TEST_TARGET,
-    );
-    expect(window.close).toHaveBeenCalled();
-  });
+      expect(mockAccountInstance[method]).toHaveBeenCalledWith(payload);
+      expect(opener.postMessage).toHaveBeenCalledWith(channelMsg.result(result), TEST_TARGET);
+      expect(window.close).toHaveBeenCalled();
+    },
+  );
 
   it('fetches the user wallet only when wallet is not provided', async () => {
     const privy = mockPrivy();
-    const sign = buildSignFn(TEST_TARGET, privy, TEST_PAYLOAD);
 
-    await sign();
-
+    await buildSignFn(TEST_TARGET, privy, TEST_PAYLOAD)();
     expect(privy.user.get).toHaveBeenCalledTimes(1);
-    expect(mockAccountInstance.ncSignMessage).toHaveBeenCalledWith(TEST_PAYLOAD);
+
+    await buildSignFn(TEST_TARGET, privy, TEST_PAYLOAD, TEST_WALLET)();
+    expect(privy.user.get).toHaveBeenCalledTimes(1);
   });
 
   it('throws NoNearWalletError when no linked NEAR wallet exists', async () => {
@@ -339,24 +281,6 @@ describe('buildSignFn()', () => {
     const sign = buildSignFn(TEST_TARGET, privy, TEST_PAYLOAD);
 
     await expect(sign()).rejects.toBeInstanceOf(NoNearWalletError);
-  });
-
-  it('propagates RPC signMessage failures, posts the error, and closes the window', async () => {
-    const opener = mockOpener();
-    const rpcError = Object.assign(new Error('signMessage failed'), { type: 'ServerError' });
-    mockAccountInstance.ncSignMessage.mockRejectedValue(rpcError);
-    const sign = buildSignFn(TEST_TARGET, mockPrivy(), TEST_PAYLOAD, TEST_WALLET);
-
-    await expect(sign()).rejects.toThrow('signMessage failed');
-    expect(opener.postMessage).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'RESULT' }),
-      TEST_TARGET,
-    );
-    expect(opener.postMessage).toHaveBeenCalledWith(
-      channelMsg.error({ type: 'Error', message: 'signMessage failed' }),
-      TEST_TARGET,
-    );
-    expect(window.close).toHaveBeenCalled();
   });
 
   it('reports NotSignedInError when user.get() rejects for a signed-out visitor', async () => {
@@ -382,7 +306,7 @@ describe('buildSignFn()', () => {
     );
   });
 
-  it('reports NotSignedInError when the session expires before signing with a preset wallet', async () => {
+  it('reports NotSignedInError when the session expires while signing with a preset wallet', async () => {
     mockAccountInstance.ncSignMessage.mockRejectedValue(
       Object.assign(new Error('User must be logged in to sign a message with the user signer'), {
         code: 'user_signer_sign_error',
@@ -393,7 +317,7 @@ describe('buildSignFn()', () => {
     await expect(sign()).rejects.toBeInstanceOf(NotSignedInError);
   });
 
-  it('passes other Privy errors through unchanged', async () => {
+  it('rethrows any other error as is, reports it to the dApp as Error and closes the window', async () => {
     const opener = mockOpener();
     const rateLimited = Object.assign(new Error('Too many requests'), {
       name: 'PrivyApiError',
@@ -407,6 +331,11 @@ describe('buildSignFn()', () => {
       channelMsg.error({ type: 'Error', message: 'Too many requests' }),
       TEST_TARGET,
     );
+    expect(opener.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'RESULT' }),
+      TEST_TARGET,
+    );
+    expect(window.close).toHaveBeenCalled();
   });
 
   it('keeps the outcomes that executed when the session expires mid-batch', async () => {

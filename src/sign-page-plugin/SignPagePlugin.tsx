@@ -8,7 +8,7 @@ import type { SignPageOptions, SignPageSession } from '@/types';
 import { ApprovalScreen } from '@/sign-page-plugin/ApprovalScreen';
 import { ActionButton } from '@/sign-page-plugin/components';
 import { isPrivyNearWallet } from '@/signing/signer';
-import { isPrivySignedOutError, NotSignedInError } from '@/signing/errors';
+import { isPrivySignedOutError, NoNearWalletError, NotSignedInError } from '@/signing/errors';
 
 /** Visual configuration for the sign-page theme and outer shell. */
 export type SignPageTheme = Omit<
@@ -35,8 +35,10 @@ type Status =
   | { kind: 'waiting' }
   | { kind: 'ready'; session: SignPageSession }
   | { kind: 'signing'; session: SignPageSession }
-  | { kind: 'signedOut'; session: SignPageSession }
-  | { kind: 'error'; message: string };
+  // The request arrived but can't be signed; Close reports `error` to the dApp.
+  | { kind: 'reportable'; session: SignPageSession; error: Error }
+  // Nothing left to report through: no request arrived, or signing already reported its error.
+  | { kind: 'unreportable'; message: string };
 
 /**
  * Drop-in React component that renders the signing page UI and drives the
@@ -81,17 +83,22 @@ export function SignPagePlugin(props: SignPageProps) {
     Promise.all([initSigningPage(privy, { ...options, signal }), getSignedInUser(privy)])
       .then(([session, user]) => {
         if (signal.aborted) return;
-        if (!user) {
-          setStatus({ kind: 'signedOut', session });
+        if (user instanceof Error) {
+          setStatus({ kind: 'reportable', session, error: user });
           return;
         }
-        setCurrentAccountId(
-          options.wallet?.address ?? user.linked_accounts.find(isPrivyNearWallet)?.address,
-        );
+        const accountId =
+          options.wallet?.address ??
+          (user.linked_accounts as unknown[]).find(isPrivyNearWallet)?.address;
+        if (!accountId) {
+          setStatus({ kind: 'reportable', session, error: new NoNearWalletError() });
+          return;
+        }
+        setCurrentAccountId(accountId);
         setStatus({ kind: 'ready', session });
       })
       .catch((e: Error) => {
-        if (!signal.aborted) setStatus({ kind: 'error', message: e.message });
+        if (!signal.aborted) setStatus({ kind: 'unreportable', message: e.message });
       });
 
     return () => controller.abort();
@@ -102,7 +109,7 @@ export function SignPagePlugin(props: SignPageProps) {
     const session = status.session;
     setStatus({ kind: 'signing', session });
     session.sign().catch((e: Error) => {
-      setStatus({ kind: 'error', message: e.message });
+      setStatus({ kind: 'unreportable', message: e.message });
     });
   };
 
@@ -146,13 +153,13 @@ function renderBody(
     return (
       <Flex align="center" justify="center" p="5" flexGrow="1">
         <Text size="2" color="gray">
-          Waiting for signing request…
+          Loading…
         </Text>
       </Flex>
     );
   }
 
-  if (status.kind === 'error') {
+  if (status.kind === 'unreportable') {
     return (
       <Flex p="4" flexGrow="1" align="center">
         <Callout.Root color="red" variant="soft" size="1" style={{ width: '100%' }}>
@@ -163,8 +170,8 @@ function renderBody(
   }
 
   const { session } = status;
-  if (status.kind === 'signedOut') {
-    const error = new NotSignedInError();
+  if (status.kind === 'reportable') {
+    const { error } = status;
     return (
       <Flex p="4" flexGrow="1" direction="column" justify="center" gap="3">
         <Callout.Root color="red" variant="soft" size="1">
@@ -189,12 +196,16 @@ function renderBody(
   );
 }
 
-/** The visitor's Privy user, or `null` when signed out. Privy throws for a signed-out visitor. */
+/**
+ * The visitor's Privy user, or the error to report to the dApp if there isn't one. Returned rather
+ * than thrown so the session survives and the dApp hears why.
+ */
 async function getSignedInUser(privy: Privy) {
   try {
-    return (await privy.user.get()).user;
+    return (await privy.user.get()).user ?? new NotSignedInError();
   } catch (e) {
-    if (isPrivySignedOutError(e)) return null;
-    throw e;
+    // Privy throws, rather than returning no user, for a signed-out visitor.
+    if (isPrivySignedOutError(e)) return new NotSignedInError();
+    return e instanceof Error ? e : new Error(String(e));
   }
 }

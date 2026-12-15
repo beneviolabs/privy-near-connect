@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { TransactionTimeoutError } from 'near-api-js/rpc-errors';
@@ -37,11 +38,14 @@ describe('Privy signed-out codes', () => {
   // isPrivySignedOutError treats user_signer_sign_error as "not signed in". That is only safe while
   // Privy uses the code in one place, its "must be logged in" check; this fails if an upgrade reuses it.
   it('user_signer_sign_error appears only once in the Privy SDK', () => {
-    const sdk = readFileSync(
-      createRequire(import.meta.url).resolve('@privy-io/js-sdk-core'),
-      'utf8',
-    );
-    expect(sdk.split('user_signer_sign_error')).toHaveLength(2);
+    // Search every file next to the entry: some Privy versions split the SDK into chunks.
+    const dir = dirname(createRequire(import.meta.url).resolve('@privy-io/js-sdk-core'));
+    const uses = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.c?js$/.test(file))
+      .flatMap((file) =>
+        readFileSync(join(dir, file), 'utf8').split('user_signer_sign_error').slice(1),
+      );
+    expect(uses).toHaveLength(1);
   });
 });
 

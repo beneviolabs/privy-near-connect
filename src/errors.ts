@@ -15,8 +15,8 @@ import type { FinalExecutionOutcome } from '@near-js/types';
  * Every `type` a wallet call can reject with. New types may be added in minor releases, so keep a
  * `default` branch when switching on it.
  *
- * - `NotSignedInError`: the user isn't signed in to the wallet, or their session expired. The sign
- *   page tells them, and signing in happens there, not in your app: handle it like a cancel.
+ * - `NotSignedInError`: the user isn't signed in on the sign page's site, or their session expired.
+ *   They need to sign in there, not in your app; handle it like a cancel.
  * - `NoNearWalletError`: signed in, but no NEAR wallet is linked.
  * - `TransactionTimeoutError`: the RPC stopped waiting. The transaction may still land: look up
  *   `payload.txHash` before retrying.
@@ -51,15 +51,22 @@ export type SigningFailurePayload = {
 
 /** What a wallet call rejects with. A plain object, not an `Error`; `name` repeats `type`. */
 export type SigningFailure = {
+  /** Same as `type`, for code that reads `name` off any error. */
   name: SigningFailureType;
+  /** What went wrong. Branch on this. */
   type: SigningFailureType;
+  /** A readable description of the failure. */
   message: string;
+  /** Transaction details, when there are any. */
   payload?: SigningFailurePayload;
 };
 
 /**
  * Tells this wallet's failures apart from other rejections, such as near-connect's own `Error`s,
  * and types them without a cast.
+ *
+ * @param value - A wallet call's rejection, or any other value.
+ * @returns `true` when `value` is a {@link SigningFailure} from this wallet.
  */
 export function isSigningFailure(value: unknown): value is SigningFailure {
   if (typeof value !== 'object' || value === null || value instanceof Error) return false;

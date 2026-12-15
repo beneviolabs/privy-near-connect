@@ -50,6 +50,9 @@ const PRIVY_SIGNED_OUT_CODES = ['missing_or_invalid_token', 'user_signer_sign_er
 /**
  * Returns `true` when an error thrown by Privy means the visitor has no usable session.
  * Matches on `code`: the two errors are different classes, and Privy's messages are user-facing text.
+ *
+ * @param error - Anything a Privy call threw.
+ * @returns `true` when the visitor needs to sign in again.
  */
 export function isPrivySignedOutError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;

@@ -130,6 +130,12 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
   export default function SignPage() {
     const [ready, setReady] = useState(false);
 
+    const privyClient = new Privy({
+      appId: PRIVY_APP_ID,
+      clientId: PRIVY_APP_CLIENT_ID || undefined,
+      storage: new LocalStorage(),
+    });
+
     // Recommended: check the visitor is signed in to Privy before showing the approval.
     // Privy throws for a signed-out visitor rather than returning no user, so catch it:
     //   import { isPrivySignedOutError } from '@peerfolio/privy-near-connect/sign-page';
@@ -137,11 +143,6 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
     //     if (isPrivySignedOutError(e)) return null; // show your login
     //     throw e;
     //   });
-    const privyClient = new Privy({
-      appId: PRIVY_APP_ID,
-      clientId: PRIVY_APP_CLIENT_ID || undefined,
-      storage: new LocalStorage(),
-    });
 
     useEffect(() => {
       // important if you have a custom domain on privy with
@@ -267,8 +268,6 @@ try {
 Every `type`, what it means, and when each `payload` field is present are documented on the types in [`src/errors.ts`](src/errors.ts), so your editor shows them too. The sign page's console has the original error when `debug` is on.
 
 `signAndSendTransactions` sends transactions one at a time, in order, and stops at the first failure. On retry, skip the ones in `error.payload.executedOutcomes`.
-
-Note: on the sign page itself, `privy.user.get()` *rejects* (it does not return `{ user: null }`) when nobody is signed in, with `error.code === 'missing_or_invalid_token'`. Treat that code as "show your login form"; let any other error surface.
 
 ## Architecture
 

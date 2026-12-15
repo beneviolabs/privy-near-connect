@@ -317,38 +317,27 @@ describe('requestWallet', () => {
 });
 
 describe('payload kind routing', () => {
-  it('signIn sends kind: signIn and stores the first account ID', async () => {
-    const promise = wallet.signIn();
-    sendReady();
-    send(channelMsg.result([TEST_ACCOUNT]));
-    await Promise.resolve();
-    expect(popup.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ kind: 'signIn' }),
-      }),
-    );
-    await expect(promise).resolves.toEqual([TEST_ACCOUNT]);
-    expect(mockStorageSet).toHaveBeenCalledWith('privy-near-connect:account-id', TEST_ACCOUNT_ID);
-  });
+  const SIGN_IN_AND_SIGN_MESSAGE_PARAMS = {
+    messageParams: { message: 'hello', recipient: 'bob.near', nonce: new Uint8Array(32) },
+  };
 
-  it('signInAndSignMessage sends kind: signInAndSignMessage and stores the first account ID', async () => {
-    const params = {
-      messageParams: {
-        message: 'hello',
-        recipient: 'bob.near',
-        nonce: new Uint8Array(32),
-      },
-    };
-    const promise = wallet.signInAndSignMessage(params);
+  it.each([
+    ['signIn', () => wallet.signIn(), {}, TEST_ACCOUNT],
+    [
+      'signInAndSignMessage',
+      () => wallet.signInAndSignMessage(SIGN_IN_AND_SIGN_MESSAGE_PARAMS),
+      SIGN_IN_AND_SIGN_MESSAGE_PARAMS,
+      TEST_SIGNED_ACCOUNT as Account,
+    ],
+  ])('%s sends its kind and stores the first account ID', async (kind, call, params, account) => {
+    const promise = call();
     sendReady();
-    send(channelMsg.result([TEST_SIGNED_ACCOUNT] as Account[]));
+    send(channelMsg.result([account]));
     await Promise.resolve();
     expect(popup.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ kind: 'signInAndSignMessage', ...params }),
-      }),
+      expect.objectContaining({ payload: expect.objectContaining({ kind, ...params }) }),
     );
-    await expect(promise).resolves.toEqual([TEST_SIGNED_ACCOUNT]);
+    await expect(promise).resolves.toEqual([account]);
     expect(mockStorageSet).toHaveBeenCalledWith('privy-near-connect:account-id', TEST_ACCOUNT_ID);
   });
 
@@ -367,45 +356,26 @@ describe('payload kind routing', () => {
     expect(mockWindowOpen).not.toHaveBeenCalled();
   });
 
-  it('signAndSendTransaction sends kind: signAndSendTransaction', async () => {
-    const params = { receiverId: 'contract.near', actions: [] };
-    const promise = wallet.signAndSendTransaction(params);
+  it.each([
+    [
+      'signAndSendTransaction',
+      () => wallet.signAndSendTransaction({ receiverId: 'contract.near', actions: [] }),
+      {} as FinalExecutionOutcome,
+    ],
+    ['signAndSendTransactions', () => wallet.signAndSendTransactions({ transactions: [] }), []],
+    [
+      'signDelegateActions',
+      () => wallet.signDelegateActions({ delegateActions: [] }),
+      { signedDelegateActions: [] },
+    ],
+  ] as const)('%s sends its kind and resolves with the result', async (kind, call, result) => {
+    const promise = call();
     sendReady();
     await Promise.resolve();
     expect(popup.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ kind: 'signAndSendTransaction' }),
-      }),
+      expect.objectContaining({ payload: expect.objectContaining({ kind }) }),
     );
-    send(channelMsg.result({} as FinalExecutionOutcome));
-    await promise;
-  });
-
-  it('signAndSendTransactions sends kind: signAndSendTransactions', async () => {
-    const params = { transactions: [] };
-    const promise = wallet.signAndSendTransactions(params);
-    sendReady();
-    await Promise.resolve();
-    expect(popup.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ kind: 'signAndSendTransactions' }),
-      }),
-    );
-    send(channelMsg.result([]));
-    await promise;
-  });
-
-  it('signDelegateActions sends kind: signDelegateActions', async () => {
-    const params = { delegateActions: [] };
-    const promise = wallet.signDelegateActions(params);
-    sendReady();
-    await Promise.resolve();
-    expect(popup.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ kind: 'signDelegateActions' }),
-      }),
-    );
-    send(channelMsg.result({ signedDelegateActions: [] }));
-    await promise;
+    send(channelMsg.result(result as never));
+    await expect(promise).resolves.toEqual(result);
   });
 });

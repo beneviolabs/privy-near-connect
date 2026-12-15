@@ -6,7 +6,7 @@ import type Privy from '@privy-io/js-sdk-core';
 
 import { initSigningPage } from '@/sign-page';
 import { SignPagePlugin } from '@/sign-page-plugin/SignPagePlugin';
-import { NotSignedInError } from '@/signing/errors';
+import { NoNearWalletError, NotSignedInError } from '@/signing/errors';
 import type { PrivyNearWallet } from '@/signing/signer';
 import type { SignPageOptions, SignPageSession } from '@/types';
 
@@ -111,6 +111,28 @@ describe('SignPagePlugin signed-out handling', () => {
     expect(approveButton()).toBeUndefined();
   });
 
+  it('Close reports any other Privy failure to the dApp, so it learns why', async () => {
+    const reject = vi.fn();
+    vi.mocked(initSigningPage).mockResolvedValue(session(undefined, reject));
+    await render(rejecting({ code: 'too_many_requests' }));
+
+    await act(async () => closeButton()!.click());
+
+    expect(reject).toHaveBeenCalledTimes(1);
+    expect(reject.mock.calls[0]![0]).toMatchObject({ message: 'privy failed' });
+  });
+
+  it('Close reports NoNearWalletError when the user has no NEAR wallet', async () => {
+    const reject = vi.fn();
+    vi.mocked(initSigningPage).mockResolvedValue(session(undefined, reject));
+    await render(privyWhere(async () => ({ user: { linked_accounts: [] } })));
+
+    expect(approveButton()).toBeUndefined();
+    await act(async () => closeButton()!.click());
+
+    expect(reject.mock.calls[0]![0]).toBeInstanceOf(NoNearWalletError);
+  });
+
   it('still checks the session when a wallet is passed in', async () => {
     const wallet = { id: 'wallet-id', address: WALLET_ADDRESS } as PrivyNearWallet;
 
@@ -123,7 +145,7 @@ describe('SignPagePlugin signed-out handling', () => {
   it('waits for the sign-in check before showing the approval screen', async () => {
     await render(privyWhere(() => new Promise(() => undefined)));
 
-    expect(text()).toContain('Waiting for signing request');
+    expect(text()).toContain('Loading');
     expect(approveButton()).toBeUndefined();
   });
 
@@ -143,6 +165,6 @@ describe('SignPagePlugin signed-out handling', () => {
     vi.mocked(initSigningPage).mockReturnValue(new Promise(() => undefined));
     await render(rejecting({ code: 'missing_or_invalid_token' }));
 
-    expect(text()).toContain('Waiting for signing request');
+    expect(text()).toContain('Loading');
   });
 });
