@@ -20,6 +20,9 @@ Signing errors now tell dApps what went wrong and include the transaction detail
 - `SignPagePlugin` shows Approve only when signing can work. Otherwise it shows the reason and a Close button, which sends that reason to the dApp. Before, the dApp only learned that the window closed.
 - `@peerfolio/privy-near-connect/sign-page` exports its error classes, `isPrivySignedOutError` and the option types.
 - `rpcOptions.headers` is now sent with RPC requests. Before, it was documented but ignored.
+- The package no longer depends on `viem` or `@near-js/crypto`.
+- `SignPagePlugin` keeps its styles in webpack and Next.js apps. Before, they dropped the `theme.css` import.
+- A transaction that keeps hitting a nonce error now stops after 10 retries. Before, it retried forever.
 
 **Upgrading**
 

@@ -1,5 +1,4 @@
 import { rawSign } from '@privy-io/js-sdk-core';
-import { toHex } from 'viem';
 import type Privy from '@privy-io/js-sdk-core';
 import type {
   SignInAndSignMessageParams,
@@ -16,10 +15,10 @@ import type {
   SignInParams,
   SignDelegateActionsResponse,
 } from '@hot-labs/near-connect/build/types/index.js';
-import type { SignedMessage as NearApiSignedMessage } from 'near-api-js';
-import { Account, JsonRpcProvider, PublicKey, Signer, encodeSignedDelegate } from 'near-api-js';
+import type { SignedMessage as NearApiSignedMessage, PublicKey } from 'near-api-js';
+import { Account, JsonRpcProvider, Signer, encodeSignedDelegate } from 'near-api-js';
 import { signMessage as signNep413Message } from 'near-api-js/nep413';
-import { base58, base64 } from '@scure/base';
+import { base58, base64, hex } from '@scure/base';
 
 import type { SigningFailurePayload } from '@/errors';
 import type { Logger } from '@/log';
@@ -108,11 +107,11 @@ export class PrivySigner extends Signer {
   }
 
   async getPublicKey(): Promise<PublicKey> {
-    return PublicKey.fromString(publicKeyFromImplicit(this.privyConfig.wallet.address).toString());
+    return publicKeyFromImplicit(this.privyConfig.wallet.address);
   }
 
   protected async signBytes(bytes: Uint8Array): Promise<Uint8Array> {
-    return this.signHash(toHex(bytes));
+    return this.signHash(`0x${hex.encode(bytes)}`);
   }
 
   /**
@@ -147,6 +146,14 @@ export class PrivySigner extends Signer {
  * Most built-in method in puts and return types are compatible with NearConnector types but some
  * which aren't or don't exist in near-api-js are implemented here and annotated with nc* prefix, e.g. {@link ncSignMessage}.
  */
+/** The options near-api-js passes back in when it retries a send. */
+type NearApiSendOptions = Partial<
+  Pick<
+    Parameters<Account['signAndSendTransaction']>[0],
+    'retries' | 'waitUntil' | 'throwOnFailure' | 'signer'
+  >
+>;
+
 export class AccountWithPrivySigner extends Account {
   /** The Privy signer used for all signing operations on this account. */
   readonly privySigner: PrivySigner;
@@ -226,11 +233,18 @@ export class AccountWithPrivySigner extends Account {
   async signOut(_data?: { network?: Network }): Promise<void> {}
 
   /** On failure the thrown error carries `txHash` once the transaction was signed. */
-  async signAndSendTransaction(params: SignAndSendTransactionParams) {
+  async signAndSendTransaction(params: SignAndSendTransactionParams & NearApiSendOptions) {
+    // near-api-js retries a nonce error by calling this method again with `retries` counted down;
+    // forward its options, or every retry restarts the count and the retries never stop.
+    const { retries, waitUntil, throwOnFailure, signer } = params;
     return this.privySigner.reportTxHashOnFailure(() =>
       super.signAndSendTransaction({
         receiverId: params.receiverId,
         actions: params.actions.map(toNearAction),
+        retries,
+        waitUntil,
+        throwOnFailure,
+        signer,
       }),
     );
   }
