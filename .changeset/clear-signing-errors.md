@@ -18,7 +18,7 @@ Signing errors now tell dApps what went wrong and include the transaction detail
 - `@peerfolio/privy-near-connect/errors` exports `isSigningFailure` and the error types. Each `type` and `payload` field is documented there.
 - `payload` has `txHash` and `blockHash` for the failed transaction, and, for batches, `executedOutcomes`, the transactions that already went through. Skip those when you retry.
 - A signed-out visitor now gives `NotSignedInError` instead of "No tokens found in storage".
-- `SignPagePlugin` shows Approve only when signing can work. Otherwise it shows the reason and a Close button, which sends that reason to the dApp. Before, the dApp only learned that the window closed.
+- `SignPagePlugin` now checks the visitor's Privy account before showing Approve, even when `options.wallet` is passed. If the check fails for any reason, including a network error or rate limit, it shows the reason and a Close button instead of Approve. Close sends that reason to the dApp. Before, a failed check was ignored and the dApp only learned that the window closed.
 - `@peerfolio/privy-near-connect/sign-page` exports its error classes, `isPrivySignedOutError` and the option types.
 - `rpcOptions.headers` is now sent with RPC requests. Before, it was documented but ignored.
 - The package no longer depends on `viem` or `@near-js/crypto`.
