@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import { initSigningPage } from '@/sign-page';
 import type { SignPageOptions, SignPageSession } from '@/types';
 import { ApprovalScreen } from '@/sign-page-plugin/ApprovalScreen';
-import { isPrivyNearWallet, type PrivyNearWallet } from '@/signing/signer';
+import { ActionButton } from '@/sign-page-plugin/components';
+import { isPrivyNearWallet } from '@/signing/signer';
+import { isPrivySignedOutError, NoNearWalletError, NotSignedInError } from '@/signing/errors';
 
 /** Visual configuration for the sign-page theme and outer shell. */
 export type SignPageTheme = Omit<
@@ -33,7 +35,10 @@ type Status =
   | { kind: 'waiting' }
   | { kind: 'ready'; session: SignPageSession }
   | { kind: 'signing'; session: SignPageSession }
-  | { kind: 'error'; message: string };
+  // The request arrived but can't be signed; Close reports `error` to the dApp.
+  | { kind: 'reportable'; session: SignPageSession; error: Error }
+  // Nothing left to report through: no request arrived, or signing already reported its error.
+  | { kind: 'unreportable'; message: string };
 
 /**
  * Drop-in React component that renders the signing page UI and drives the
@@ -73,18 +78,27 @@ export function SignPagePlugin(props: SignPageProps) {
     const controller = new AbortController();
     const { signal } = controller;
 
-    resolveCurrentAccountId(privy, options.wallet)
-      .then((accountId) => {
-        if (!signal.aborted) setCurrentAccountId(accountId);
-      })
-      .catch(() => undefined);
-
-    initSigningPage(privy, { ...options, signal })
-      .then((session) => {
-        if (!signal.aborted) setStatus({ kind: 'ready', session });
+    // Wait for both the request and the sign-in check, so the approval screen never shows
+    // before we know whether the visitor is signed in.
+    Promise.all([initSigningPage(privy, { ...options, signal }), getSignedInUser(privy)])
+      .then(([session, user]) => {
+        if (signal.aborted) return;
+        if (user instanceof Error) {
+          setStatus({ kind: 'reportable', session, error: user });
+          return;
+        }
+        const accountId =
+          options.wallet?.address ??
+          (user.linked_accounts as unknown[]).find(isPrivyNearWallet)?.address;
+        if (!accountId) {
+          setStatus({ kind: 'reportable', session, error: new NoNearWalletError() });
+          return;
+        }
+        setCurrentAccountId(accountId);
+        setStatus({ kind: 'ready', session });
       })
       .catch((e: Error) => {
-        if (!signal.aborted) setStatus({ kind: 'error', message: e.message });
+        if (!signal.aborted) setStatus({ kind: 'unreportable', message: e.message });
       });
 
     return () => controller.abort();
@@ -95,7 +109,7 @@ export function SignPagePlugin(props: SignPageProps) {
     const session = status.session;
     setStatus({ kind: 'signing', session });
     session.sign().catch((e: Error) => {
-      setStatus({ kind: 'error', message: e.message });
+      setStatus({ kind: 'unreportable', message: e.message });
     });
   };
 
@@ -139,13 +153,13 @@ function renderBody(
     return (
       <Flex align="center" justify="center" p="5" flexGrow="1">
         <Text size="2" color="gray">
-          Waiting for signing request…
+          Loading…
         </Text>
       </Flex>
     );
   }
 
-  if (status.kind === 'error') {
+  if (status.kind === 'unreportable') {
     return (
       <Flex p="4" flexGrow="1" align="center">
         <Callout.Root color="red" variant="soft" size="1" style={{ width: '100%' }}>
@@ -156,6 +170,20 @@ function renderBody(
   }
 
   const { session } = status;
+  if (status.kind === 'reportable') {
+    const { error } = status;
+    return (
+      <Flex p="4" flexGrow="1" direction="column" justify="center" gap="3">
+        <Callout.Root color="red" variant="soft" size="1">
+          <Callout.Text>{error.message}</Callout.Text>
+        </Callout.Root>
+        <ActionButton tone="secondary" onClick={() => session.reject(error)}>
+          Close
+        </ActionButton>
+      </Flex>
+    );
+  }
+
   return (
     <ApprovalScreen
       payload={session.payload}
@@ -168,13 +196,16 @@ function renderBody(
   );
 }
 
-async function resolveCurrentAccountId(
-  privy: Privy,
-  wallet?: PrivyNearWallet,
-): Promise<string | undefined> {
-  if (wallet?.address) return wallet.address;
-
-  const { user } = await privy.user.get();
-  const linkedWallet = user.linked_accounts.find(isPrivyNearWallet);
-  return linkedWallet?.address;
+/**
+ * The visitor's Privy user, or the error to report to the dApp if there isn't one. Returned rather
+ * than thrown so the session survives and the dApp hears why.
+ */
+async function getSignedInUser(privy: Privy) {
+  try {
+    return (await privy.user.get()).user ?? new NotSignedInError();
+  } catch (e) {
+    // Privy throws, rather than returning no user, for a signed-out visitor.
+    if (isPrivySignedOutError(e)) return new NotSignedInError();
+    return e instanceof Error ? e : new Error(String(e));
+  }
 }

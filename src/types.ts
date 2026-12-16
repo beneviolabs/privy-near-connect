@@ -1,3 +1,4 @@
+import type { SignPageFailure } from '@/sign-page-failure';
 import type {
   SignInAndSignMessageParams,
   SignAndSendTransactionsParams,
@@ -61,14 +62,6 @@ export type SigningResult =
   | AccountWithSignedMessage[]
   | void;
 
-/** Structured error returned by the sign page when signing fails. */
-export type SigningError = {
-  message: string;
-  type?: string;
-  /** Optional extra error payload for richer failures. */
-  payload?: unknown;
-};
-
 /** Identifies all messages originating from this library. */
 export const CHANNEL_SOURCE = 'privy-near-connect' as const;
 
@@ -77,7 +70,7 @@ export type ChannelMsg = { source: typeof CHANNEL_SOURCE } & (
   | { type: 'READY' }
   | { type: 'SIGN_REQUEST'; payload: SigningPayload }
   | { type: 'RESULT'; result: SigningResult }
-  | { type: 'ERROR'; error: SigningError }
+  | { type: 'ERROR'; error: SignPageFailure }
 );
 
 /** Constructors for {@link ChannelMsg} variants. Each stamps `source` automatically. */
@@ -109,10 +102,10 @@ export const channelMsg = {
   }),
   /**
    * Builds an `ERROR` message.
-   * @param error - Structured signing error.
+   * @param error - What the sign page reports.
    * @returns An `ERROR` message.
    */
-  error: (error: SigningError): ChannelMsg => ({
+  error: (error: SignPageFailure): ChannelMsg => ({
     source: CHANNEL_SOURCE,
     type: 'ERROR',
     error,
@@ -143,4 +136,9 @@ export type SignPageSession = {
   targetOrigin: string;
   /** Signs the payload using Privy and posts the result to the opener. */
   sign: () => Promise<void>;
+  /**
+   * Reports `error` to the opener without signing, then closes the popup. Its `name` becomes the
+   * `type` when it is one a sign page may send, such as `NotSignedInError`; otherwise `Error`.
+   */
+  reject: (error: Error) => void;
 };

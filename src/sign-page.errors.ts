@@ -25,9 +25,9 @@ export class WildcardOriginError extends Error {
 }
 
 /** Thrown when a `SIGN_REQUEST` message is not received before timeout expires. */
-export class TimeoutError extends Error {
+export class SignRequestTimeoutError extends Error {
   constructor(ms: number) {
     super(`SIGN_REQUEST did not arrive within ${ms}ms`);
-    this.name = 'TimeoutError';
+    this.name = 'SignRequestTimeoutError';
   }
 }

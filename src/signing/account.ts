@@ -1,5 +1,4 @@
 import { rawSign } from '@privy-io/js-sdk-core';
-import { toHex } from 'viem';
 import type Privy from '@privy-io/js-sdk-core';
 import type {
   SignInAndSignMessageParams,
@@ -16,11 +15,12 @@ import type {
   SignInParams,
   SignDelegateActionsResponse,
 } from '@hot-labs/near-connect/build/types/index.js';
-import type { SignedMessage as NearApiSignedMessage } from 'near-api-js';
-import { Account, JsonRpcProvider, PublicKey, Signer, encodeSignedDelegate } from 'near-api-js';
+import type { SignedMessage as NearApiSignedMessage, PublicKey } from 'near-api-js';
+import { Account, JsonRpcProvider, Signer, encodeSignedDelegate } from 'near-api-js';
 import { signMessage as signNep413Message } from 'near-api-js/nep413';
-import { base64 } from '@scure/base';
+import { base58, base64, hex } from '@scure/base';
 
+import type { SigningFailurePayload } from '@/errors';
 import type { Logger } from '@/log';
 import { hexSignatureToBytes, publicKeyFromImplicit, toNearAction } from '@/signing/utils';
 import type { PrivyNearWallet } from '@/signing/signer';
@@ -68,7 +68,7 @@ export function createProvider(
   const resolvedNetwork = network ?? 'mainnet';
   const url = rpcOptions?.url ?? NEAR_RPC_URLS[resolvedNetwork];
   logger?.debug('Creating JsonRpcProvider', { network: resolvedNetwork, url });
-  return new JsonRpcProvider({ url });
+  return new JsonRpcProvider({ url, headers: rpcOptions?.headers });
 }
 
 /**
@@ -76,16 +76,42 @@ export function createProvider(
  * Privy embedded wallet.
  */
 export class PrivySigner extends Signer {
+  // Hash of the transaction signed during the current `reportTxHashOnFailure` call. Safe as a field
+  // because each sign request gets its own signer and sends one transaction at a time.
+  private signedTxHash?: string;
+
   constructor(private readonly privyConfig: PrivyConfig) {
     super();
   }
 
+  async signTransaction(...args: Parameters<Signer['signTransaction']>) {
+    const signed = await super.signTransaction(...args);
+    this.signedTxHash = base58.encode(signed.txHash);
+    return signed;
+  }
+
+  /**
+   * Runs `send`; if it fails after signing, adds the signed transaction's `txHash` to the error.
+   * A send that times out may still land, and near-api-js only names transactions that executed.
+   */
+  async reportTxHashOnFailure<T>(send: () => Promise<T>): Promise<T> {
+    this.signedTxHash = undefined;
+    try {
+      return await send();
+    } catch (error) {
+      const txHash = this.signedTxHash;
+      if (txHash && isObject(error) && !('txHash' in error))
+        Object.assign(error, { txHash } satisfies PayloadFields);
+      throw error;
+    }
+  }
+
   async getPublicKey(): Promise<PublicKey> {
-    return PublicKey.fromString(publicKeyFromImplicit(this.privyConfig.wallet.address).toString());
+    return publicKeyFromImplicit(this.privyConfig.wallet.address);
   }
 
   protected async signBytes(bytes: Uint8Array): Promise<Uint8Array> {
-    return this.signHash(toHex(bytes));
+    return this.signHash(`0x${hex.encode(bytes)}`);
   }
 
   /**
@@ -198,20 +224,35 @@ export class AccountWithPrivySigner extends Account {
 
   async signOut(_data?: { network?: Network }): Promise<void> {}
 
-  async signAndSendTransaction(params: SignAndSendTransactionParams) {
-    return super.signAndSendTransaction({
-      receiverId: params.receiverId,
-      actions: params.actions.map(toNearAction),
-    });
+  /** On failure the thrown error carries `txHash` once the transaction was signed. */
+  async signAndSendTransaction(params: SignAndSendTransactionParams & { retries?: number }) {
+    return this.privySigner.reportTxHashOnFailure(() =>
+      super.signAndSendTransaction({
+        receiverId: params.receiverId,
+        actions: params.actions.map(toNearAction),
+        // near-api-js retries a nonce error by calling this method again with `retries` counted
+        // down; without it every retry restarts the count and the retries never stop.
+        retries: params.retries,
+      }),
+    );
   }
 
+  /**
+   * Sends transactions one at a time, in order: later transactions may depend on earlier ones
+   * (near-api-js sends them in parallel). On failure the thrown error carries `executedOutcomes`, the
+   * outcomes of the transactions that already went through.
+   */
   async signAndSendTransactions(params: SignAndSendTransactionsParams) {
-    return super.signAndSendTransactions({
-      transactions: params.transactions.map((tx) => ({
-        receiverId: tx.receiverId,
-        actions: tx.actions.map(toNearAction),
-      })),
-    });
+    const executedOutcomes: Awaited<ReturnType<Account['signAndSendTransaction']>>[] = [];
+    for (const tx of params.transactions) {
+      try {
+        executedOutcomes.push(await this.signAndSendTransaction(tx));
+      } catch (error) {
+        if (isObject(error)) Object.assign(error, { executedOutcomes } satisfies PayloadFields);
+        throw error;
+      }
+    }
+    return executedOutcomes;
   }
 
   /**
@@ -249,4 +290,12 @@ export class AccountWithPrivySigner extends Account {
     );
     return { signedDelegateActions };
   }
+}
+
+// Checks the names of the fields attached to errors for `payload`. Only names: near-api-js types
+// outcomes as RPC responses, while the payload uses near-connect's FinalExecutionOutcome.
+type PayloadFields = Partial<Record<keyof SigningFailurePayload, unknown>>;
+
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
 }

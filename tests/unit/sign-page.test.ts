@@ -7,7 +7,7 @@ import { channelMsg } from '@/types';
 import {
   MissingAllowedOriginsError,
   NoOpenerError,
-  TimeoutError,
+  SignRequestTimeoutError,
   WildcardOriginError,
 } from '@/sign-page.errors';
 import { initSigningPage } from '@/sign-page';
@@ -16,6 +16,7 @@ import { LOG_PREFIX } from '@/log';
 
 vi.mock('@/signing/signer', () => ({
   buildSignFn: vi.fn().mockReturnValue(vi.fn()),
+  buildRejectFn: vi.fn().mockReturnValue(vi.fn()),
 }));
 
 // ---------- helpers ----------
@@ -114,19 +115,7 @@ describe('initSigningPage()', () => {
   });
 
   describe('READY handshake', () => {
-    it('posts READY to opener with wildcard target', async () => {
-      vi.useFakeTimers();
-      const opener = mockOpener();
-      const promise = initSigningPage(mockPrivy(), DEFAULT_OPTIONS);
-
-      await flushPrivyIframeLoad();
-      expect(opener.postMessage).toHaveBeenCalledWith(channelMsg.ready(), '*');
-
-      vi.runAllTimers();
-      await expect(promise).rejects.toBeInstanceOf(TimeoutError);
-    });
-
-    it('posts READY with wildcard target even when allowedOrigins is provided', async () => {
+    it('posts READY to the opener with a wildcard target, whatever allowedOrigins is', async () => {
       vi.useFakeTimers();
       const opener = mockOpener();
       const promise = initSigningPage(mockPrivy(), {
@@ -137,7 +126,7 @@ describe('initSigningPage()', () => {
       expect(opener.postMessage).toHaveBeenCalledWith(channelMsg.ready(), '*');
 
       vi.runAllTimers();
-      await expect(promise).rejects.toBeInstanceOf(TimeoutError);
+      await expect(promise).rejects.toBeInstanceOf(SignRequestTimeoutError);
     });
 
     it('reuses the existing iframe instead of mounting a new one', async () => {
@@ -227,6 +216,7 @@ describe('initSigningPage()', () => {
       const session = await promise;
       expect(session.payload).toEqual(TEST_PAYLOAD);
       expect(session.sign).toEqual(expect.any(Function));
+      expect(session.reject).toEqual(expect.any(Function));
     });
 
     it('does not log signing payloads unless debug is explicitly enabled', async () => {
@@ -277,7 +267,7 @@ describe('initSigningPage()', () => {
       dispatchSignRequest(TEST_PAYLOAD, 'https://evil.com');
       vi.runAllTimers();
 
-      await expect(promise).rejects.toBeInstanceOf(TimeoutError);
+      await expect(promise).rejects.toBeInstanceOf(SignRequestTimeoutError);
     });
 
     it('ignores messages with an unrecognized type', async () => {
@@ -294,10 +284,10 @@ describe('initSigningPage()', () => {
       );
       vi.runAllTimers();
 
-      await expect(promise).rejects.toBeInstanceOf(TimeoutError);
+      await expect(promise).rejects.toBeInstanceOf(SignRequestTimeoutError);
     });
 
-    it('rejects with TimeoutError when SIGN_REQUEST does not arrive in time', async () => {
+    it('rejects with SignRequestTimeoutError when SIGN_REQUEST does not arrive in time', async () => {
       mockOpener();
       vi.useFakeTimers();
       const promise = initSigningPage(mockPrivy(), { ...DEFAULT_OPTIONS, timeout: 1000 });
@@ -305,7 +295,7 @@ describe('initSigningPage()', () => {
       await flushPrivyIframeLoad();
       vi.advanceTimersByTime(1000);
 
-      await expect(promise).rejects.toBeInstanceOf(TimeoutError);
+      await expect(promise).rejects.toBeInstanceOf(SignRequestTimeoutError);
       expect(document.querySelector('iframe[data-privy-embed]')).not.toBeNull();
     });
 

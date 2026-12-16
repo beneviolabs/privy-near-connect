@@ -15,7 +15,7 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
 
 1. Install `@peerfolio/privy-near-connect` NPM package into your project
   ```bash
-  npm install @peerfolio/privy-near-connect
+  npm install @peerfolio/privy-near-connect @privy-io/js-sdk-core
   ```
 
 2. Setup Privy per [their docs](https://docs.privy.io/recipes/core-js#prerequisites) to obtain your Privy App ID, and optionally a Client ID.
@@ -29,6 +29,8 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
 3. Setup near-connect on your app
 
   i. Add a manifest.json to your dApp with the URL of your sign page:
+
+  <!-- TODO(release): point `executor` at the commit that ships the new error shape. -->
 
   ```json
   {
@@ -128,12 +130,19 @@ For development setup, release process, and troubleshooting see [CONTRIBUTING.md
   export default function SignPage() {
     const [ready, setReady] = useState(false);
 
-    // Recommended: Optionally check here that user is authed to Privy
     const privyClient = new Privy({
       appId: PRIVY_APP_ID,
       clientId: PRIVY_APP_CLIENT_ID || undefined,
       storage: new LocalStorage(),
     });
+
+    // Recommended: check the visitor is signed in to Privy before showing the approval.
+    // Privy throws for a signed-out visitor rather than returning no user, so catch it:
+    //   import { isPrivySignedOutError } from '@peerfolio/privy-near-connect/sign-page';
+    //   const user = await privyClient.user.get().then(({ user }) => user, (e) => {
+    //     if (isPrivySignedOutError(e)) return null; // show your login
+    //     throw e;
+    //   });
 
     useEffect(() => {
       // important if you have a custom domain on privy with
@@ -230,6 +239,35 @@ browser. This allows the sign page to auth during calls to Privy APIs for signin
   const result = await w.signAndSendTransaction({...txn});
   ```
 
+
+## Handling errors
+
+When signing fails, the promise rejects with a plain object, `{ name, type, message, payload? }`, not an `Error` instance. near-connect passes the rejection out of its sandbox with `postMessage`, which strips every custom field from an `Error`, so a plain object is the only shape whose fields reach your app. Branch on `type`; `name` repeats it.
+
+To type the rejection, import from `@peerfolio/privy-near-connect/errors`. That entry has no side effects, unlike `./executor`, which registers the wallet when loaded. `isSigningFailure` also tells this wallet's failures apart from near-connect's own `Error`s.
+
+```ts
+import { isSigningFailure } from '@peerfolio/privy-near-connect/errors';
+
+try {
+  await wallet.signAndSendTransactions({ transactions });
+} catch (error) {
+  if (!isSigningFailure(error)) throw error;
+  switch (error.type) {
+    case 'NotSignedInError': // not signed in to the wallet; the sign page already told them
+    case 'WindowClosedError': // the user closed the popup
+      return;
+    case 'TransactionTimeoutError':
+      return checkLater(error.payload?.txHash); // may still land: don't resend blindly
+    default: // keep this: new types may be added in minor releases
+      showError(error.message);
+  }
+}
+```
+
+Every `type`, what it means, and when each `payload` field is present are documented on the types in [`src/errors.ts`](src/errors.ts), so your editor shows them too. The sign page's console has the original error when `debug` is on.
+
+`signAndSendTransactions` sends transactions one at a time, in order, and stops at the first failure. On retry, skip the ones in `error.payload.executedOutcomes`.
 
 ## Architecture
 

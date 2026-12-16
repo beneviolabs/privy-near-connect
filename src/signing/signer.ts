@@ -1,8 +1,11 @@
 import type Privy from '@privy-io/js-sdk-core';
-import type { LinkedAccountEmbeddedWallet } from '@privy-io/api-types';
+import type { SigningFailurePayload } from '@/errors';
 
 import {
+  isPrivySignedOutError,
   NoNearWalletError,
+  NotSignedInError,
+  toSignPageFailure,
   UnsupportedSigningPayloadError,
   WindowOpenerClosedError,
 } from '@/signing/errors';
@@ -14,8 +17,12 @@ import { createLogger, LOG_PREFIX, type Logger } from '@/log';
 
 export type { RpcOptions } from '@/signing/account';
 
-/** Linked Privy NEAR wallet metadata. */
-export type PrivyNearWallet = LinkedAccountEmbeddedWallet & {
+/**
+ * A NEAR wallet from the Privy user's `linked_accounts`. Typed by the fields this package reads, so
+ * it works with any Privy version's account type without depending on Privy's types package.
+ */
+export type PrivyNearWallet = {
+  type: 'wallet';
   chain_type: 'near';
   /** Privy wallet ID. */
   id: string;
@@ -69,6 +76,7 @@ async function getUserNearWallet(privy: Privy, logger: Logger): Promise<PrivyNea
  * @throws {@link WindowOpenerClosedError} If `window.opener` is no longer available when the returned signer runs.
  * @throws {@link UnsupportedSigningPayloadError} If the payload is not a supported signer request.
  * @throws {@link NoNearWalletError} If no linked NEAR wallet is available and no `wallet` was provided.
+ * @throws {@link NotSignedInError} If the visitor has no Privy session, or it expired before signing.
  * @throws {@link PrivyApiError} This comes from the Privy lib and is thrown if an error occurs during API calls.
  */
 export function buildSignFn(
@@ -130,23 +138,35 @@ export function buildSignFn(
       logger.debug('→ RESULT posted', resultMsg);
       window.opener.postMessage(resultMsg, target);
     } catch (error) {
-      const signingError = error as Error & { type?: string };
-      postSigningError(target, signingError, logger);
-      throw signingError;
+      // Keep the batch's executed outcomes: they say what went through before the sign-out.
+      // No txHash to keep: a sign-out fails the signing itself, so nothing was signed.
+      const reportedError = isPrivySignedOutError(error)
+        ? Object.assign(new NotSignedInError(), {
+            executedOutcomes: (error as SigningFailurePayload).executedOutcomes,
+          })
+        : error;
+      postSignPageFailure(target, reportedError, logger);
+      throw reportedError;
     } finally {
       window.close();
     }
   };
 }
 
-function postSigningError(target: string, error: Error & { type?: string }, logger: Logger) {
+/** Builds a callback that reports `error` to the opener without signing, then closes the popup. */
+export function buildRejectFn(target: string, debug = false): (error: unknown) => void {
+  const logger = createLogger(LOG_PREFIX, debug);
+  return (error) => {
+    postSignPageFailure(target, error, logger);
+    window.close();
+  };
+}
+
+function postSignPageFailure(target: string, error: unknown, logger: Logger) {
   if (!window.opener) return;
 
-  const errorMsg = channelMsg.error({
-    type: error.type ?? error.name,
-    message: error.message,
-  });
+  const errorMsg = channelMsg.error(toSignPageFailure(error));
 
-  logger.debug('→ ERROR posted', errorMsg);
+  logger.debug('→ ERROR posted', errorMsg, 'from', error);
   window.opener.postMessage(errorMsg, target);
 }
