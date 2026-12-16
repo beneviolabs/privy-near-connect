@@ -28,7 +28,7 @@ var channelMsg = {
   }),
   /**
    * Builds an `ERROR` message.
-   * @param error - Structured signing error.
+   * @param error - What the sign page reports.
    * @returns An `ERROR` message.
    */
   error: (error) => ({
@@ -47,7 +47,42 @@ function createLogger(prefix, enabled = false) {
   };
 }
 
+// src/sign-page-failure.ts
+var SIGN_PAGE_FAILURE_TYPES = [
+  "NotSignedInError",
+  "NoNearWalletError",
+  "TransactionTimeoutError",
+  "Error"
+];
+function parseSignPageFailure(raw) {
+  const { type, message, payload } = fields(raw);
+  const details = fields(payload);
+  const txHash = nonEmptyString(details.txHash);
+  const blockHash = txHash && nonEmptyString(details.blockHash);
+  const { executedOutcomes } = details;
+  const parsed = {
+    ...txHash && { txHash },
+    ...blockHash && { blockHash },
+    // Items are near-api-js outcomes from the sign page; only the array itself is checked.
+    ...Array.isArray(executedOutcomes) && { executedOutcomes }
+  };
+  return {
+    type: SIGN_PAGE_FAILURE_TYPES.includes(type) ? type : "Error",
+    message: nonEmptyString(message) ?? "Signing failed",
+    ...Object.keys(parsed).length && { payload: parsed }
+  };
+}
+function fields(value) {
+  return typeof value === "object" && value !== null ? value : {};
+}
+function nonEmptyString(value) {
+  return typeof value === "string" && value ? value : void 0;
+}
+
 // src/executor.ts
+function signingFailure(type, message, payload) {
+  return { name: type, type, message, ...payload && { payload } };
+}
 var LOG_PREFIX = "[privy-near-connect-executor]";
 var READY_TIMEOUT_MS = 3e4;
 var ACCOUNT_ID_STORAGE_KEY = "privy-near-connect:account-id";
@@ -64,7 +99,12 @@ function requestWallet(metadata, payload) {
     const readyTimeoutId = setTimeout(() => {
       cleanup();
       popup.close();
-      reject(new Error(`Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`));
+      reject(
+        signingFailure(
+          "ReadyTimeoutError",
+          `Timed out waiting for READY message after ${READY_TIMEOUT_MS}ms`
+        )
+      );
     }, READY_TIMEOUT_MS);
     const handler = (event) => {
       const msg = event.data;
@@ -79,19 +119,14 @@ function requestWallet(metadata, payload) {
         resolve(msg.result);
       } else if (msg.type === "ERROR") {
         cleanup();
-        reject(
-          Object.assign(new Error(msg.error.message), {
-            name: msg.error.type,
-            type: msg.error.type,
-            payload: msg.error.payload
-          })
-        );
+        const { type, message, payload: payload2 } = parseSignPageFailure(msg.error);
+        reject(signingFailure(type, message, payload2));
       }
     };
     const closedPoll = setInterval(() => {
       if (popup.closed) {
         cleanup();
-        reject(new Error("Privy Sign window closed"));
+        reject(signingFailure("WindowClosedError", "Privy Sign window closed"));
       }
     }, 300);
     window.addEventListener("message", handler);
@@ -99,7 +134,7 @@ function requestWallet(metadata, payload) {
       if (!windowId) {
         cleanup();
         window.dispatchEvent(new Event("popup-blocked"));
-        reject(new Error("Popup blocked by the browser"));
+        reject(signingFailure("PopupBlockedError", "Popup blocked by the browser"));
       }
     });
   });
