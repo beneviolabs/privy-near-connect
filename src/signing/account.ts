@@ -146,14 +146,6 @@ export class PrivySigner extends Signer {
  * Most built-in method in puts and return types are compatible with NearConnector types but some
  * which aren't or don't exist in near-api-js are implemented here and annotated with nc* prefix, e.g. {@link ncSignMessage}.
  */
-/** The options near-api-js passes back in when it retries a send. */
-type NearApiSendOptions = Partial<
-  Pick<
-    Parameters<Account['signAndSendTransaction']>[0],
-    'retries' | 'waitUntil' | 'throwOnFailure' | 'signer'
-  >
->;
-
 export class AccountWithPrivySigner extends Account {
   /** The Privy signer used for all signing operations on this account. */
   readonly privySigner: PrivySigner;
@@ -233,18 +225,14 @@ export class AccountWithPrivySigner extends Account {
   async signOut(_data?: { network?: Network }): Promise<void> {}
 
   /** On failure the thrown error carries `txHash` once the transaction was signed. */
-  async signAndSendTransaction(params: SignAndSendTransactionParams & NearApiSendOptions) {
-    // near-api-js retries a nonce error by calling this method again with `retries` counted down;
-    // forward its options, or every retry restarts the count and the retries never stop.
-    const { retries, waitUntil, throwOnFailure, signer } = params;
+  async signAndSendTransaction(params: SignAndSendTransactionParams & { retries?: number }) {
     return this.privySigner.reportTxHashOnFailure(() =>
       super.signAndSendTransaction({
         receiverId: params.receiverId,
         actions: params.actions.map(toNearAction),
-        retries,
-        waitUntil,
-        throwOnFailure,
-        signer,
+        // near-api-js retries a nonce error by calling this method again with `retries` counted
+        // down; without it every retry restarts the count and the retries never stop.
+        retries: params.retries,
       }),
     );
   }

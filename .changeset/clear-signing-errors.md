@@ -10,6 +10,7 @@ Signing errors now tell dApps what went wrong and include the transaction detail
 - `signAndSendTransactions` sends transactions one at a time, in order, and stops at the first failure. Before, they were all sent at once, so a transaction could run before one it depends on, or after one failed.
 - `@privy-io/js-sdk-core` (`>=0.60.0 <1.0.0`) is now a peer dependency. Before, the package brought its own copy, which could differ from yours. Install it in your sign page app.
 - `PrivyNearWallet` only has `type`, `chain_type`, `id` and `address`, instead of Privy's full account type.
+- The sign page's `TimeoutError` (the dApp's request didn't arrive in time) is now `SignRequestTimeoutError`.
 - `SignPageSession` has a new required `reject(error)` method, which matters only if you build sessions yourself, such as in test mocks.
 
 **New**
